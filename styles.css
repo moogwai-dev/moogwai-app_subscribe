@@ -1,0 +1,37 @@
+
+
+.plan-header {
+    flex-direction: column;
+}
+
+.plan-header .name {
+    font-size: 150%;
+}
+
+.subscription-plan .col {
+    padding: 10px;
+}
+
+.subscription-plan .row {
+    padding-bottom: 10px;
+}
+
+.subscription-plan .offer-1 {
+    background-color: [[config:offer1bgcolor|app_subscribe]];
+    color: [[config:offer1color|app_subscribe]];
+}
+
+.subscription-plan .offer-2 {
+    background-color: [[config:offer2bgcolor|app_subscribe]];
+    color: [[config:offer2color|app_subscribe]];
+}
+
+.subscription-plan .offer-3 {
+    background-color: [[config:offer3bgcolor|app_subscribe]];
+    color: [[config:offer3color|app_subscribe]];
+}
+
+.subscription-plan .offer-4 {
+    background-color: [[config:offer4bgcolor|app_subscribe]];
+    color: [[config:offer4color|app_subscribe]];
+}

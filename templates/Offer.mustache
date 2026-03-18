@@ -1,0 +1,114 @@
+{{!
+    This file is part of Moogwai - Private project
+}}
+{{!
+    @template app_subscribe/offer
+
+    Displays a single offer information with a confirm button.
+
+    Example context (json):
+}}
+<!-- app_subscribe/offer -->
+<!-- div class="subscription-plan container">
+    <div class="plan-header row">
+        <div class="col name">{{planname}}</div>
+    /div>
+    <div class="plan-header row">
+        <div class="col description">{{{plandescription}}}</div>
+    </div>
+</div -->
+<div class="subscription-offer container">
+    <div class="row offer-header">
+        <h2>{{{name}}}</h2>
+    </div>
+    <div class="row offer-header">
+        <div class="offer-description">{{{description}}}</div>
+    </div>
+    <div class="row">
+        <div class="container offer-info mt-3 w-75">
+            <div class="row">
+                <div class="col p-2 header">
+                    {{#str}}monthlyrate, app_subscribe{{/str}}
+                </div>
+                <div class="col p-2 value">
+                    {{{monthlyrate}}} {{currency}}
+                </div>
+            </div>
+            <div class="row">
+                <div class="col p-2 header">
+                    {{#str}}minengagement, app_subscribe{{/str}}
+                </div>
+                <div class="col p-2 value">
+                    {{minengagement}} {{#str}}months{{/str}}
+                </div>
+            </div>
+            <div class="row">
+                <div class="col p-2 header">
+                    {{#str}}fromdate, app_subscribe{{/str}}
+                </div>
+                <div class="col p-2 value">
+                    {{fromdate}}
+                </div>
+            </div>
+        </div>
+
+        {{#monthlyrate}}
+        <div class="container offer-pricing">
+            <div class="row captions">
+                <div class="col p-2 text-center">
+                    <h3>{{#str}}onemonthoption, app_subscribe{{/str}}</h3>
+                    <br/><span class="smalltext">{{#str}}to, app_subscribe{{/str}} {{{onemonthtodate}}}</span>
+                </div>
+                <div class="col p-2 text-center">
+                    <h3>{{#str}}threemonthsoption, app_subscribe{{/str}}</h3>
+                    <br/><span class="smalltext">{{#str}}to, app_subscribe{{/str}} {{{threemonthstodate}}}</span>
+                </div>
+                <div class="col p-2 text-center">
+                    <h3>{{#str}}oneyearoption, app_subscribe{{/str}}</h3>
+                    <br/><span class="smalltext">{{#str}}to, app_subscribe{{/str}} {{{oneyeartodate}}}</span>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col p-2 text-center">
+                    {{onemonthoption}} {{currency}}
+                </div>
+                <div class="col p-2 text-center">
+                    {{threemonthsoption}} {{currency}}
+                </div>
+                <div class="col p-2 text-center">
+                    {{oneyearoption}} {{currency}}
+                    {{{yearlydiscount}}}
+                </div>
+            </div>
+            <div class="row">
+                <div class="col p-2 text-center">
+                    {{{onemonthconfirmbutton}}}
+                </div>
+                <div class="col p-2 text-center">
+                    {{{threemonthsconfirmbutton}}}
+                </div>
+                <div class="col p-2 text-center">
+                    {{{oneyearconfirmbutton}}}
+                </div>
+            </div>
+        </div>
+        {{/monthlyrate}}
+
+        {{^monthlyrate}}
+        <div class="container free-offer-pricing">
+            <div class="row">
+                <div class="col p-2">
+                    {{{freeofertext}}}
+                </div>
+            </div> 
+            <div class="row">
+                <div class="col p-2">
+                    {{{freeconfirmbutton}}}
+                </div>
+            </div> 
+        </div>
+    {{/monthlyrate}}
+
+    </div>
+</div>
+<!-- /app_subscribe/offer -->

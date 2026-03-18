@@ -1,0 +1,59 @@
+{{!
+    This file is part of Moogwai - Private project
+}}
+{{!
+    @template app_subscribe/plan
+
+    Displays a single subscription plan with items and
+    offers.
+
+    Example context (json):
+}}
+<!-- app_subscribe/plan -->
+<div class="subscription-plan container">
+    <div class="plan-header row">
+        <div class="name">{{name}}</div>
+        <div class="description">{{{description}}}</div>
+    </div>
+</div>
+<div class="subscription-plan container">
+    <div class="plan-offers-caption row">
+        <div class="plan-item col"></div>
+        {{#offers}}
+        <div class="plan-offer-value offer-{{offernum}} col">{{name}}</div>
+        {{/offers}}
+    </div>
+    {{#hasfeatures}}
+    <div class="plan-offers row">
+        <h3>{{#str}}features, app_subscribe{{/str}}</h3>
+    </div>
+    {{#features}}
+    <div class="plan-offers row">
+            <div class="plan-item col">{{name}}</div>
+            {{#itemoffers}}
+            <div class="plan-offer-value offer-{{offernum}} col">{{value}}</div>
+            {{/itemoffers}}
+    </div>
+    {{/features}}
+    {{/hasfeatures}}
+    {{#hasservices}}
+    <div class="plan-offers row">
+        <h3>{{#str}}services, app_subscribe{{/str}}</h3>
+    </div>
+    {{#services}}
+    <div class="plan-offers row">
+            <div class="plan-item col">{{name}}</div>
+            {{#itemoffers}}
+            <div class="plan-offer-value offer-{{offernum}} col">{{{value}}}</div>
+            {{/itemoffers}}
+    </div>
+    {{/services}}
+    {{/hasservices}}
+    <div class="plan-offers-buttons row">
+        <div class="plan-item col"></div>
+        {{#offers}}
+        <div class="plan-offer-value offer-{{offernum}} col text-center">{{{subscribebutton}}}</div>
+        {{/offers}}
+    </div>
+</div>
+<!-- /app_subscribe/plan -->
