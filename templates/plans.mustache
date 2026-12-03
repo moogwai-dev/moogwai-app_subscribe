@@ -4,17 +4,17 @@
 {{!
     @template app_subscribe/plans
 
-    List of available plans.
+    List of available plans, as cards.
 
     Example context (json):
 }}
 <!-- app_subscribe/plans -->
 <div class="subscription-plans">
     {{#plans}}
-    <div class="subscription-plan">
-        <div class="name">{{name}}</div>
-        <div class="description">{{{description}}}</div>
-        <div>{{{seemorebutton}}}</div>
+    <div class="subscription-plan-card">
+        <h3 class="plan-name">{{{name}}}</h3>
+        <div class="plan-description">{{{description}}}</div>
+        <div class="plan-card-action">{{{seemorebutton}}}</div>
     </div>
     {{/plans}}
     {{^plans}}

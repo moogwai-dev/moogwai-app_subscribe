@@ -4,56 +4,78 @@
 {{!
     @template app_subscribe/plan
 
-    Displays a single subscription plan with items and
-    offers.
+    Displays a single subscription plan : offers side by side (price and subscribe button),
+    then the comparison of their features and services.
 
     Example context (json):
 }}
 <!-- app_subscribe/plan -->
-<div class="subscription-plan container">
-    <div class="plan-header row">
-        <div class="name">{{name}}</div>
-        <div class="description">{{{description}}}</div>
+<div class="subscription-plan">
+    <div class="plan-header">
+        <h2 class="plan-name">{{{name}}}</h2>
+        <div class="plan-description">{{{description}}}</div>
     </div>
-</div>
-<div class="subscription-plan container">
-    <div class="plan-offers-caption row">
-        <div class="plan-item col"></div>
-        {{#offers}}
-        <div class="plan-offer-value offer-{{offernum}} col">{{name}}</div>
-        {{/offers}}
+
+    {{#offercount}}
+    <div class="plan-compare">
+        <table class="plan-table">
+            <thead>
+                <tr class="plan-offers-caption">
+                    <th class="plan-item" scope="col"></th>
+                    {{#offers}}
+                    <th class="plan-offer offer-{{offernum}}" scope="col">
+                        <div class="plan-offer-name">{{{name}}}</div>
+                        <div class="plan-offer-price">
+                            {{#monthlyrate}}<span class="amount">{{{monthlyrate}}}</span> <span class="unit">{{currency}} / {{#str}}month, app_subscribe{{/str}}</span>{{/monthlyrate}}
+                            {{^monthlyrate}}<span class="amount">{{#str}}free, app_subscribe{{/str}}</span>{{/monthlyrate}}
+                        </div>
+                        <div class="plan-offer-action">{{{subscribebutton}}}</div>
+                    </th>
+                    {{/offers}}
+                </tr>
+            </thead>
+            <tbody>
+                {{#hasfeatures}}
+                <tr class="plan-section">
+                    <th colspan="{{offercount}}" class="plan-section-name" scope="rowgroup">{{#str}}features, app_subscribe{{/str}}</th>
+                    <td class="plan-section-filler"></td>
+                </tr>
+                {{#features}}
+                <tr class="plan-row">
+                    <th class="plan-item" scope="row">{{{name}}}</th>
+                    {{#itemoffers}}
+                    <td class="plan-offer-value offer-col-{{offernum}}">{{{value}}}</td>
+                    {{/itemoffers}}
+                </tr>
+                {{/features}}
+                {{/hasfeatures}}
+                {{#hasservices}}
+                <tr class="plan-section">
+                    <th colspan="{{offercount}}" class="plan-section-name" scope="rowgroup">{{#str}}services, app_subscribe{{/str}}</th>
+                    <td class="plan-section-filler"></td>
+                </tr>
+                {{#services}}
+                <tr class="plan-row">
+                    <th class="plan-item" scope="row">{{{name}}}</th>
+                    {{#itemoffers}}
+                    <td class="plan-offer-value offer-col-{{offernum}}">{{{value}}}</td>
+                    {{/itemoffers}}
+                </tr>
+                {{/services}}
+                {{/hasservices}}
+            </tbody>
+            {{#hasitems}}
+            <tfoot>
+                <tr class="plan-offers-buttons">
+                    <td class="plan-item"></td>
+                    {{#offers}}
+                    <td class="plan-offer-action offer-col-{{offernum}}">{{{subscribebutton}}}</td>
+                    {{/offers}}
+                </tr>
+            </tfoot>
+            {{/hasitems}}
+        </table>
     </div>
-    {{#hasfeatures}}
-    <div class="plan-offers row">
-        <h3>{{#str}}features, app_subscribe{{/str}}</h3>
-    </div>
-    {{#features}}
-    <div class="plan-offers row">
-            <div class="plan-item col">{{name}}</div>
-            {{#itemoffers}}
-            <div class="plan-offer-value offer-{{offernum}} col">{{value}}</div>
-            {{/itemoffers}}
-    </div>
-    {{/features}}
-    {{/hasfeatures}}
-    {{#hasservices}}
-    <div class="plan-offers row">
-        <h3>{{#str}}services, app_subscribe{{/str}}</h3>
-    </div>
-    {{#services}}
-    <div class="plan-offers row">
-            <div class="plan-item col">{{name}}</div>
-            {{#itemoffers}}
-            <div class="plan-offer-value offer-{{offernum}} col">{{{value}}}</div>
-            {{/itemoffers}}
-    </div>
-    {{/services}}
-    {{/hasservices}}
-    <div class="plan-offers-buttons row">
-        <div class="plan-item col"></div>
-        {{#offers}}
-        <div class="plan-offer-value offer-{{offernum}} col text-center">{{{subscribebutton}}}</div>
-        {{/offers}}
-    </div>
+    {{/offercount}}
 </div>
 <!-- /app_subscribe/plan -->

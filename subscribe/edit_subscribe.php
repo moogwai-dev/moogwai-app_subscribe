@@ -17,8 +17,6 @@ use app_subscribe\context\context_subscribe;
 
 // Security.
 
-$id = optional_param('id', 1, PARAM_INT); // subscribe app instance.
-
 $appcontext = context_app::instance('subscribe');
 
 require_login();
@@ -26,8 +24,10 @@ require_capability('app/subscribe:managesubscribe', $appcontext);
 
 $subscribeid = optional_param('subscribeid', 0, PARAM_INT);
 
+$instancecontext = $appcontext;
 if ($subscribeid) {
     // Check user can edit this subscribe service.
+    $DB->get_record('app_subscribe', ['id' => $subscribeid, 'deleted' => 0], 'id', MUST_EXIST);
     $instancecontext = context_subscribe::instance($subscribeid);
     require_capability('app/subscribe:managesubscribe', $instancecontext);
 }
@@ -39,18 +39,18 @@ $PAGE->set_url($url);
 $PAGE->set_context($instancecontext);
 $PAGE->set_title(get_string('pluginname', 'app_subscribe'));
 $PAGE->set_heading(get_string('pluginname', 'app_subscribe'));
-$PAGE->navbar->add(get_string('subscribes', 'app_subscribe'));
+$PAGE->breadcrumb->add(get_string('subscribes', 'app_subscribe'));
 
 if ($subscribeid) {
-    $subscribe = Subscribe::instance($subscribeid);
-    $formdata = new StdClass;
-    $formdata = $subscribe->get_record();
+    $subscribe = Subscribe::instance($subscribeid, true);
+    $formdata = clone($subscribe->get_record());
     $formdata->subscribeid = $subscribe->id;
 
-    $mform = new subscribe_form('', ['what' => 'edit']);
+    $mform = new subscribe_form('', ['what' => 'edit', 'subscribeid' => $subscribe->id,
+        'appcomponent' => $subscribe->appcomponent]);
     $mform->set_data($formdata);
 } else {
-    $formdata = new StdClass;
+    $formdata = new StdClass();
     $mform = new subscribe_form('', ['what' => 'add']);
 }
 

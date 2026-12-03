@@ -67,6 +67,7 @@ class OfferItem extends DBObject {
             $this->record->stringvalue = '';
             $this->record->floatvalue = 0;
             $this->record->timemodified = 0;
+            $this->record->deleted = 0;
         }
     }
 
@@ -75,11 +76,16 @@ class OfferItem extends DBObject {
      * @param int $id
      * @param Offer $caller a parent object to set
      */
-    public static function instance($idorrecord, $light, ?Offer $caller = null) {
+    public static function instance($idorrecord, $light = false, ?Offer $caller = null) {
         static $OFFERITEMS = [];
 
         if (is_object($idorrecord)) {
             $idorrecord = $idorrecord->id;
+        }
+
+        if (empty($idorrecord)) {
+            // New unsaved objects are never cached.
+            return new OfferItem(0, $light, $caller);
         }
 
         if (array_key_exists($idorrecord, $OFFERITEMS)) {
@@ -115,16 +121,20 @@ class OfferItem extends DBObject {
      * @param array $filter
      * @param bool $light
      */
-    public static function get_instances($filter, $light, $order = '', $fields = '*', $limitfrom = 0, $limitnum = '', $caller = null) {
+    public static function get_instances($filter, $light = false, $order = '', $fields = '*', $limitfrom = 0, $limitnum = '', $caller = null) {
+        $filter['deleted'] = 0;
         return parent::_get_instances(self::$table, $filter, $light, $order, $fields, $limitfrom, $limitnum, $caller);
     }
 
+    /**
+     * Get the effective value, depending on the plan item value type.
+     */
     public function get_value() {
-        global $OUTPUT;
+        $valuetype = $this->get_planitem()->itemvaluetype;
 
-        if (in_array($this->planitem->itemvaluetype, ['int', 'bool'])) {
+        if (in_array($valuetype, ['int', 'bool'])) {
             $value = $this->intvalue;
-        } else if ($this->planitem->itemvaluetype == 'float') {
+        } else if ($valuetype == 'float') {
             $value = $this->floatvalue;
         } else {
             $value = $this->stringvalue;
@@ -161,15 +171,16 @@ class OfferItem extends DBObject {
             $pixiconnonok = $OUTPUT->pix_icon('i/invalid', get_string('no'), 'core');
         }
 
-        $template = $this->record;
+        // Work on a copy : never alter the DB record.
+        $template = clone($this->record);
 
-        if ($this->planitem->itemvaluetype == 'bool') {
+        if ($this->get_planitem()->itemvaluetype == 'bool') {
             $template->value = ($this->get_value()) ? $pixiconok : $pixiconnonok ;
         } else {
             $template->value = $this->get_value();
         }
 
-        $template->timemodified = userdate($this->timemodified);
+        $template->timemodifiedstr = userdate($this->record->timemodified);
 
         return $template;
     }

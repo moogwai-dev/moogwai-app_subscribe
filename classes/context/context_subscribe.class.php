@@ -12,6 +12,7 @@ use StdClass;
 use moogwai_url;
 use moogwai_backoffice\exceptions\CodingException;
 use moogwai_backoffice\core\context\context;
+use moogwai_backoffice\core\context\context_custom;
 use moogwai_backoffice\core\context\context_helper;
 
 /**
@@ -19,26 +20,13 @@ use moogwai_backoffice\core\context\context_helper;
  *
  * @package   core_access
  */
-class context_subscribe extends context {
+class context_subscribe extends context_custom {
 
-    // Do not use 'contextlevel' as context uses it to access internal _contextlevel.
-    protected $localcontextlevel;
+    /** @var string Component defining the level. */
+    const COMPONENT = 'app_subscribe';
 
-    /**
-     * Please use context_user::instance($userid) if you need the instance of context.
-     * Alternatively if you know only the context id use context::instance_by_id($contextid)
-     *
-     * @param stdClass $record
-     */
-    protected function __construct(stdClass $record) {
-        parent::__construct($record);
-
-        $this->localcontextlevel = context_helper::get_context_level('app_subscribe', 'subscribe');
-
-        if ($record->contextlevel != $this->localcontextlevel->contextlevel) {
-            throw new CodingException('Invalid $record->contextlevel in context_user constructor.');
-        }
-    }
+    /** @var string Level name in the component's db/context.php. */
+    const LEVELNAME = 'subscribe';
 
     /**
      * Returns human readable context level name.
@@ -107,144 +95,4 @@ class context_subscribe extends context {
             $params + ['level' => $this->localcontextlevel->contextlevel], $sort);
     }
 
-    /**
-     * Returns subscribe context instance.
-     *
-     * @static
-     * @param int $storeid id from {user} table
-     * @param int $strictness
-     * @return context_user context instance
-     */
-    public static function instance($subscribeid, $strictness = MUST_EXIST) {
-        global $DB;
-
-        if (empty($subscribeid)) {
-            throw new CodingException("Cannot ask for a null context instance.");
-        }
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'subscribe');
-
-        if ($context = context::cache_get($contextlevel->contextlevel, $storeid)) {
-            return $context;
-        }
-
-        $app = $DB->get_record('app', ['component' => 'app_subscribe']);
-
-        if (!$record = $DB->get_record('context', ['contextlevel' => $contextlevel->contextlevel, 'instanceid' => $subscribeid])) {
-            if ($subscribe = $DB->get_record('app_subscribe', ['id' => $subscribeid, 'deleted' => 0], 'id', $strictness)) {
-                $parentcontext = $DB->get_record('context', ['contextlevel' => CONTEXT_APP_SUBSCRIBE_INSTANCE, 'instanceid' => $app->id]);
-                $record = context::insert_context_record($contextlevel->contextlevel, $subscribe->id, $parentcontext->path);
-            }
-        }
-
-        if ($record) {
-            $context = new context_subscribe($record);
-            context::cache_add($context);
-            return $context;
-        }
-
-        return false;
-    }
-
-    /**
-     * Create missing context instances at subscribe context level
-     * @static
-     */
-    protected static function create_level_instances() {
-        global $DB;
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'subscribe');
-
-        // Get all missing contexts.
-        $sql = "
-            SELECT
-                ".$contextlevel->contextlevel.",
-                s.id
-            FROM
-                {app_subscribe} s
-            WHERE
-                s.deleted = 0 AND
-                NOT EXISTS (
-                    SELECT
-                        'x'
-                    FROM
-                        {context} cx
-                    WHERE
-                        u.id = cx.instanceid AND
-                        cx.contextlevel = ".$contextlevel->contextlevel."
-                )
-        ";
-        $contextdata = $DB->get_recordset_sql($sql);
-
-        $app = $DB->get_record('app', ['name' => 'subscribe']);
-        $parentcontext = $DB->get_record('context', ['contextlevel' => CONTEXT_APP, 'instanceid' => $app->id]);
-
-        foreach ($contextdata as $context) {
-            context::insert_context_record($contextlevel->contextlevel, $context->id, $parentcontext->path);
-        }
-        $contextdata->close();
-    }
-
-    /**
-     * Returns sql necessary for purging of stale context instances.
-     *
-     * @static
-     * @return string cleanup SQL
-     */
-    public static function get_cleanup_sql() {
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'subscribe');
-
-        $sql = "
-            SELECT
-                c.* 
-           FROM
-                {context} c
-            LEFT OUTER JOIN
-                {app_subscribe} s
-            ON
-                (c.instanceid = s.id AND
-                s.deleted = 0)
-            WHERE
-                s.id IS NULL AND
-                c.contextlevel = ".$contextlevel->contextlevel."
-               ";
-
-        return $sql;
-    }
-
-    /**
-     * Rebuild context paths and depths at subscribe context level.
-     *
-     * @static
-     * @param bool $force
-     */
-    protected static function build_paths($force) {
-        global $DB;
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'subscribe');
-
-        // First update normal subscribes.
-        $path = $DB->sql_concat('?', 'id');
-        $pathstart = '/' . SYSCONTEXTID . '/';
-        $params = array($pathstart);
-
-        if ($force) {
-            $where = "depth <> 2 OR path IS NULL OR path <> ({$path})";
-            $params[] = $pathstart;
-        } else {
-            $where = "depth = 0 OR path IS NULL";
-        }
-
-        $sql = "
-            UPDATE
-                {context}
-            SET
-                depth = 2,
-                path = {$path}
-            WHERE
-                contextlevel = " . $contextlevel->contextlevel . " AND
-                ($where)";
-        $DB->execute($sql, $params);
-    }
 }

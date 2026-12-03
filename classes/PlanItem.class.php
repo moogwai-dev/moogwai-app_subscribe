@@ -57,11 +57,13 @@ class PlanItem extends DBObject {
         } else {
             // Initiate empty fields.
             $this->record->id = 0;
-            $this->record->planid = // Should be set;
+            $this->record->planid = 0; // Should be set by caller.
             $this->record->shortname = '';
-            $this->record->name = get_string('newplan', 'app_subscribe');
+            $this->record->name = get_string('newplanitem', 'app_subscribe');
             $this->record->itemtype = 'feature';
             $this->record->itemvaluetype = 'bool';
+            $this->record->ordering = 0;
+            $this->record->deleted = 0;
         }
     }
 
@@ -76,6 +78,11 @@ class PlanItem extends DBObject {
 
         if (is_object($idorrecord)) {
             $idorrecord = $idorrecord->id;
+        }
+
+        if (empty($idorrecord)) {
+            // New unsaved objects are never cached.
+            return new PlanItem(0, $light, $caller);
         }
 
         if (array_key_exists($idorrecord, $PLANITEMS)) {
@@ -93,9 +100,9 @@ class PlanItem extends DBObject {
     /**
      * Hydrates a light object
      */
-    public function load() {
-        if ($this->islight) {
-            $this->offers = Offer::get_instances(['planid' => $this->record->id], true, 'id', '*', 0, '', $this->plan);
+    public function load($caller = null) {
+        if ($caller instanceof Plan) {
+            $this->plan = $caller;
         }
         $this->islight = false;
     }
@@ -105,17 +112,18 @@ class PlanItem extends DBObject {
      * @param array $filter
      * @param bool light
      */
-    public static function get_instances($filter, $light = false, $order = '', $fields = '*', $limitfrom = 0, $limitnum = '', $caller = null) {
+    public static function get_instances($filter, $light = false, $order = 'ordering', $fields = '*', $limitfrom = 0, $limitnum = '', $caller = null) {
+        $filter['deleted'] = 0;
         return parent::_get_instances(self::$table, $filter, $light, $order, $fields, $limitfrom, $limitnum, $caller);
     }
 
     /**
-     * Get some instances
+     * Count non deleted instances
      * @param array $filter
-     * @param bool $light
      */
-    public static function count_instances($filter, $light = false) {
-        return parent::_count_instances(self::$table, $filter, $light);
+    public static function count_instances($filter) {
+        $filter['deleted'] = 0;
+        return parent::_count_instances(self::$table, $filter);
     }
 
     /**
@@ -124,21 +132,11 @@ class PlanItem extends DBObject {
      */
     public function export_for_template(renderer_base $renderer) {
 
-        $template = $this->record;
+        // Work on a copy : never alter the DB record.
+        $template = clone($this->record);
         $filtermanager = filter_manager::instance();
         $context = get_system_context();
         $template->name = $filtermanager->filter_string($template->name, $context);
-
-        $level = 0;
-        if (!empty($this->plans)) {
-            $template->hasplans = true;
-            foreach ($this->plans as $plan) {
-                $plantpl = $plan->export_for_template($renderer);
-                $plantpl->level = $level;
-                $plantpl->displevel = $level + 2;
-                $template->categories[] = $plantpl;
-            }
-        }
 
         return $template;
     }
@@ -146,8 +144,56 @@ class PlanItem extends DBObject {
     /**
      * Delete this instance (and all related things).
      */
+    /**
+     * Duplicates the plan item, optionally into another plan.
+     *
+     * Offer values (offer items) are NOT duplicated : they belong to the offers of the source plan.
+     * In the target plan, the item gets the default (empty) value in each offer until edited.
+     *
+     * @param array|null $params fields to override in the copy (typically ['planid' => $targetplanid]).
+     * @return PlanItem the new plan item.
+     */
+    public function duplicate($params = null) {
+        global $DB;
+
+        $newrec = clone($this->record);
+        unset($newrec->id);
+
+        if (!empty($params)) {
+            foreach ($params as $key => $value) {
+                $newrec->$key = $value;
+            }
+        }
+
+        $sameplan = ($newrec->planid == $this->record->planid);
+        if ($sameplan) {
+            // Same plan : make the name distinguishable.
+            $newrec->name .= ' ('.get_string('copy').')';
+        }
+
+        // Shortname is the functional key of the item (see xlib.php) : keep it unique in the target plan.
+        $baseshortname = $newrec->shortname;
+        $i = 1;
+        $select = 'planid = ? AND shortname = ? AND deleted = 0';
+        while ($DB->record_exists_select(self::$table, $select, [$newrec->planid, $newrec->shortname])) {
+            $i++;
+            $newrec->shortname = $baseshortname.'_'.$i;
+        }
+
+        $maxordering = $DB->get_field_sql('SELECT MAX(ordering) FROM {'.self::$table.'} WHERE planid = ? AND deleted = 0',
+            [$newrec->planid]);
+        $newrec->ordering = (int) $maxordering + 1;
+        $newrec->deleted = 0;
+        $newrec->timecreated = time();
+        $newrec->timemodified = time();
+
+        $newid = $DB->insert_record(self::$table, $newrec);
+
+        return self::instance($newid, true);
+    }
+
     public function delete() {
-        $offeritems = OfferItem::get_instances(['planitemid' => $this->id], $light = true);
+        $offeritems = OfferItem::get_instances(['planitemid' => $this->id], true);
         if ($offeritems) {
             foreach ($offeritems as $oi) {
                 $oi->delete();

@@ -1,0 +1,6 @@
+<?php
+/*   __________________________________________________
+    |              on 2.0.12              |
+    |__________________________________________________|
+*/
+ namespace app_subscribe_pro; defined("\x4d\117\x4f\107\x57\101\x49\x5f\111\116\x54\x45\122\116\x41\114") || die; use local_vfcore_pro\license_manager; require_once $CFG->dirroot . "\x2f\x61\x70\x70\x2f\x73\x75\142\x73\143\162\x69\142\x65\57\154\x69\x62\x2e\x70\x68\160"; final class pro_manager extends license_manager { const TRACE_ERRORS = 1; const TRACE_DEBUG = 5; const TRACE_DEBUG_FINE = 10; public static $shortcomponent = "\141\x70\x70\137\163\x75\x62\x73\143\x72\x69\x62\x65"; public static $component = "\141\160\160\137\x73\165\x62\x73\143\x72\x69\x62\x65"; public static $componentpath = "\x61\x70\x70\57\x73\165\x62\163\143\x72\151\142\x65"; public static $componentsettings = "\x61\160\x70\x73\x65\164\164\x69\156\x67\x73\165\142\x73\143\162\x69\142\x65"; protected function __construct() { assert(1); } public static function instance() { goto BWZ0_; eauvj: return $wMCZW; goto Ng4uU; dJDHW: BbNIk: goto eauvj; hOD9U: if (!is_null($wMCZW)) { goto BbNIk; } goto VjSM3; VjSM3: $wMCZW = new pro_manager(); goto dJDHW; BWZ0_: static $wMCZW; goto hOD9U; Ng4uU: } }

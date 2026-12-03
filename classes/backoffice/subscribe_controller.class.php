@@ -71,11 +71,11 @@ class subscribe_controller {
             $this->received = true;
             return;
         } else {
-            $this->data = new StdClass;
+            $this->data = new StdClass();
         }
 
         switch ($cmd) {
-            case 'deleteplan':
+            case 'deletesubscribe':
                 $this->data->subscribeid = required_param('subscribeid', PARAM_INT);
                 break;
             case 'edit':
@@ -97,8 +97,8 @@ class subscribe_controller {
             throw new CodingException('Data must be received in controller before operation. this is a programming error.');
         }
 
-        if ($this->cmd == 'deleteplan') {
-            // If master plan, must delete all slaves.
+        if ($this->cmd == 'deletesubscribe') {
+            // Soft deletes the instance and all its plans.
             $instance = Subscribe::instance($this->data->subscribeid);
             $instance->delete();
 
@@ -110,7 +110,7 @@ class subscribe_controller {
 
             $context = context_app::instance('subscribe');
 
-            $plan->timemodified = time();
+            $subscribe->timemodified = time();
             $subscribe->id = $subscribe->subscribeid;
             unset($subscribe->subscribeid);
 
@@ -118,10 +118,21 @@ class subscribe_controller {
                 // Creating new.
                 $subscribe->timecreated = time();
                 $subscribe->ownerid = $USER->id;
+                $subscribe->contextid = $context->id;
+                if (!isset($subscribe->ordering)) {
+                    $max = $DB->get_field_sql('SELECT MAX(ordering) FROM {app_subscribe} WHERE deleted = 0');
+                    $subscribe->ordering = (int)$max + 1;
+                }
+                if (!isset($subscribe->deleted)) {
+                    $subscribe->deleted = 0;
+                }
                 $subscribe->id = $DB->insert_record('app_subscribe', $subscribe);
             } else {
                 // Updating.
-                // We need to release all old slaves if this plan changes from master to standalone.
+                if (\app_subscribe\seat_manager::count_live_seats((int) $subscribe->id)) {
+                    // The app binding is frozen while live seats exist.
+                    unset($subscribe->appcomponent);
+                }
                 $DB->update_record('app_subscribe', $subscribe);
             }
 

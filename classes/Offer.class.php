@@ -10,7 +10,7 @@ namespace app_subscribe;
 
 defined('MOOGWAI_INTERNAL') || die;
 
-use Datetime;
+use DateTimeImmutable;
 use DateInterval;
 use moogwai_url;
 use moogwai_backoffice\core\Date;
@@ -86,6 +86,9 @@ class Offer extends DBObject implements renderable, templatable {
             $this->record->minengagement = 12;
             $this->record->yearlydiscount = 0;
             $this->record->available = 1;
+            $this->record->rolename = '';
+            $this->record->ordering = 0;
+            $this->record->deleted = 0;
         }
     }
 
@@ -94,6 +97,11 @@ class Offer extends DBObject implements renderable, templatable {
 
         if (is_object($idorrecord)) {
             $idorrecord = $idorrecord->id;
+        }
+
+        if (empty($idorrecord)) {
+            // New unsaved objects are never cached.
+            return new Offer(0, $light, $caller);
         }
 
         if (array_key_exists($idorrecord, $OFFERS)) {
@@ -163,7 +171,8 @@ class Offer extends DBObject implements renderable, templatable {
      * @param array $filter
      * @param bool $light get lightweight instances.
      */
-    public static function get_instances($filter, $light = false, $order = '', $fields = '*', $limitfrom = 0, $limitnum = '', $caller = null) {
+    public static function get_instances($filter, $light = false, $order = 'ordering', $fields = '*', $limitfrom = 0, $limitnum = '', $caller = null) {
+        $filter['deleted'] = 0;
         return parent::_get_instances(self::$table, $filter, $light, $order, $fields, $limitfrom, $limitnum, $caller);
     }
 
@@ -182,8 +191,20 @@ class Offer extends DBObject implements renderable, templatable {
      * @param array $filter
      * @param bool $light
      */
-    public static function count_instances($filter, $light = false) {
-        return parent::_count_instances(self::$table, $filter, $light);
+    public static function count_instances($filter) {
+        $filter['deleted'] = 0;
+        return parent::_count_instances(self::$table, $filter);
+    }
+
+    /**
+     * Soft deletes the offer and its items.
+     */
+    public function delete() {
+        $offeritems = OfferItem::get_instances(['offerid' => $this->record->id], true);
+        foreach ($offeritems as $oi) {
+            $oi->delete();
+        }
+        parent::_delete();
     }
 
     /**
@@ -192,12 +213,12 @@ class Offer extends DBObject implements renderable, templatable {
      */
     public function export_for_template(renderer_base $renderer) {
 
-        $template = $this->record;
+        // Work on a copy : never alter the DB record.
+        $template = clone($this->record);
         $filtermanager = filter_manager::instance();
 
-        $context = context_offer::instance($this->id);
-
-        $template->name = $filtermanager->filter_string($this->name);
+        $template->name = $filtermanager->filter_string($this->record->name, $this->context);
+        $template->description = $filtermanager->filter_text($this->record->description, $this->context);
 
         if (!empty($this->items)) {
             $template->hasitems = true;
@@ -207,37 +228,41 @@ class Offer extends DBObject implements renderable, templatable {
             }
         }
 
-        if (empty($this->yearlydiscount)) {
-            $this->yearlydiscount = 0;
-        }
+        // Yearly discount is stored as a percentage.
+        $yearlydiscount = (int) ($this->record->yearlydiscount ?? 0);
 
-        $now = new DateTime();
+        $now = new DateTimeImmutable();
         $onemonthinterval =  DateInterval::createFromDateString('1 month');
         $threemonthsinterval =  DateInterval::createFromDateString('3 months');
         $oneyearinterval =  DateInterval::createFromDateString('1 year');
 
-        $shopid = $this->plan->subscribe->shopid;
+        $shopid = (!empty($this->plan) && !empty($this->plan->subscribe)) ? $this->plan->subscribe->shopid : 0;
         $confirmstr = get_string('confirm');
 
         // @TODO : wrap to shop currency capabilities.
         $template->currency = 'euros';
         $template->fromdate = Date::strftime('%D', $now);
 
-        if (!empty($template->monthlyrate)) {
+        // Decimal columns come back as strings ("0.00" is not empty() in PHP, and truthy in mustache) : use the number.
+        $monthlyrate = round((float) $this->record->monthlyrate, 2);
+        // Template value : localised 2 decimals amount, or 0 (falsy) for a free offer.
+        $template->monthlyrate = ($monthlyrate > 0) ? format_float($monthlyrate, 2) : 0;
+
+        if ($monthlyrate > 0) {
 
             $durationprices = [
-                '1' => $template->monthlyrate,
-                '3' => $template->monthlyrate * 3,
-                '12' => $template->monthlyrate * 12 * (1 - $this->yearlydiscount),
+                '1' => $monthlyrate,
+                '3' => round($monthlyrate * 3, 2),
+                '12' => round($monthlyrate * 12 * (1 - $yearlydiscount / 100), 2),
             ];
-            $template->onemonthoption = $durationprices[1];
-            $template->threemonthsoption = $durationprices[3];
-            $template->oneyearoption = $durationprices[12];
+            $template->onemonthoption = format_float($durationprices[1], 2);
+            $template->threemonthsoption = format_float($durationprices[3], 2);
+            $template->oneyearoption = format_float($durationprices[12], 2);
             $template->onemonthtodate = Date::strftime('%D', $now->add($onemonthinterval));
             $template->threemonthstodate = Date::strftime('%D', $now->add($threemonthsinterval));
             $template->oneyeartodate = Date::strftime('%D', $now->add($oneyearinterval));
-            if (!empty($this->yearlydiscount)) {
-                $template->yearlydiscountstr = '<br/><span class="smalltext">'.get_string('yearlydiscount', 'app_subscribe', $this->yearlydiscount).'</span>';
+            if (!empty($yearlydiscount)) {
+                $template->yearlydiscountstr = '<br/><span class="smalltext">'.get_string('yearlydiscount', 'app_subscribe', $yearlydiscount).'</span>';
             }
 
             // Make buttons to shop front office : 

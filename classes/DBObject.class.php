@@ -45,7 +45,7 @@ class DBObject {
         } else if (is_numeric($recordorid)) {
             $this->record = $DB->get_record(self::$table, ['id' => $recordorid]);
             if (!$this->record) {
-                throw new subscribeException('Missing record exception in table '.self::$table." for ID $recordorid ");
+                throw new SubscribeException('Missing record exception in table '.self::$table." for ID $recordorid ");
             }
         } else {
             $this->record = $recordorid;
@@ -117,8 +117,6 @@ class DBObject {
             } else {
                 $table = self::$table;
             }
-        } else {
-            $table = 'local_shop_'.$table;
         }
 
         return $DB->record_exists($table, ['id' => $id]);
@@ -141,18 +139,20 @@ class DBObject {
     }
 
     /**
-     * Deletes the object in DB
+     * Deletes the object in DB. Soft delete (deleted = 1) by default, as all
+     * subscribe tables carry a deleted marker.
+     * @param bool $hard if true, physically removes the record.
      */
-    public function _delete($hard = true): void {
+    public function _delete($hard = false): void {
         global $DB;
 
         $class = get_called_class();
 
-        // Finally delete record.
         if ($hard) {
-            $DB->delete_records($class::$table, ['id' => $this->id]);
+            $DB->delete_records($class::$table, ['id' => $this->record->id]);
         } else {
-            $DB->update_record($class::$table, 'deleted', true, ['id' => $this->id]);
+            $DB->set_field($class::$table, 'deleted', 1, ['id' => $this->record->id]);
+            $this->record->deleted = 1;
         }
     }
 
@@ -217,27 +217,24 @@ class DBObject {
      * @param array $filter an array of specialized field filters
      * @return array of object instances keyed by primary id.
      */
-    static protected function _count_instances($table, $filter = [],
-                                               $limitfrom = 0, $limitnum = '') {
+    static protected function _count_instances($table, $filter = []) {
         global $DB;
 
         $params = [];
+        $wheres = [];
         $sql = "SELECT COUNT(*) FROM {{$table}} ";
-        if (!empty($filter)) {
-            $sql .= " WHERE ";
-            foreach ($filter as $cond => $value) {
-                $wheres[] = "$cond = ? ";
-                $params[] = $value;
+        foreach ($filter as $cond => $value) {
+            if ($value === '*') {
+                continue;
             }
-            $sql .= implode(' AND ', $wheres);
+            $wheres[] = "$cond = ? ";
+            $params[] = $value;
         }
-        if (!empty($order)) {
-            $sql .= " ORDER BY $order ";
+        if (!empty($wheres)) {
+            $sql .= " WHERE ".implode(' AND ', $wheres);
         }
 
-        $recordscount = $DB->count_records_sql($sql, $params, $limitfrom, $limitnum);
-
-        return $recordscount;
+        return (int) $DB->count_records_sql($sql, $params);
     }
 
     /**

@@ -1,37 +1,222 @@
+/* ===== app_subscribe : public display of the plans ===== */
 
+/* Offer heads default colors, overridden by the offer colors of the settings. */
+.subscription-plan .plan-table thead th.plan-offer {
+    background-color: #f3f4f6;
+    color: #111827;
+}
 
+/* Offer colors (settings) : applied to the offer heads. */
+.subscription-plan .plan-table thead th.offer-1 {
+    background-color: [[config:offer1bgcolor|app_subscribe]];
+    color: [[config:offer1color|app_subscribe]];
+}
+.subscription-plan .plan-table thead th.offer-2 {
+    background-color: [[config:offer2bgcolor|app_subscribe]];
+    color: [[config:offer2color|app_subscribe]];
+}
+.subscription-plan .plan-table thead th.offer-3 {
+    background-color: [[config:offer3bgcolor|app_subscribe]];
+    color: [[config:offer3color|app_subscribe]];
+}
+.subscription-plan .plan-table thead th.offer-4 {
+    background-color: [[config:offer4bgcolor|app_subscribe]];
+    color: [[config:offer4color|app_subscribe]];
+}
+
+/* --- Plan header --- */
+.subscription-plan {
+    max-width: 1100px;
+    margin: 0 auto 2rem auto;
+}
+.subscription-plan .plan-header {
+    text-align: center;
+    max-width: 760px;
+    margin: 0 auto 2rem auto;
+}
+.subscription-plan .plan-header .plan-name {
+    font-size: 1.9rem;
+    font-weight: 600;
+    margin-bottom: .75rem;
+}
+.subscription-plan .plan-header .plan-description {
+    font-size: 1.05rem;
+    line-height: 1.6;
+    color: #4b5563;
+}
+
+/* --- Comparison table --- */
+.subscription-plan .plan-compare {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.subscription-plan .plan-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 12px 0;
+    min-width: 560px;
+}
+.subscription-plan .plan-table .plan-item {
+    width: 30%;
+    text-align: left;
+    font-weight: normal;
+    padding: .7rem .5rem;
+    color: #374151;
+}
+
+/* Offer heads : one card top per offer. */
+.subscription-plan .plan-table thead th.plan-offer {
+    vertical-align: top;
+    text-align: center;
+    padding: 1.25rem .75rem 1rem .75rem;
+    border-radius: 12px 12px 0 0;
+    box-shadow: 0 -1px 0 rgba(0, 0, 0, .04);
+}
+.subscription-plan .plan-offer-name {
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin-bottom: .5rem;
+}
+.subscription-plan .plan-offer-price {
+    margin-bottom: 1rem;
+    min-height: 2.6rem;
+}
+.subscription-plan .plan-offer-price .amount {
+    font-size: 1.8rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.subscription-plan .plan-offer-price .unit {
+    font-size: .85rem;
+    opacity: .85;
+    white-space: nowrap;
+}
+.subscription-plan .plan-offer-action form,
+.subscription-plan .plan-offer-action .singlebutton {
+    display: inline-block;
+    margin: 0;
+}
+
+/* Value cells : the offer columns continue the card below its head. */
+.subscription-plan .plan-table td.plan-offer-value,
+.subscription-plan .plan-table td.plan-offer-action {
+    text-align: center;
+    vertical-align: middle;
+    padding: .7rem .5rem;
+    background: #fff;
+    border-left: 1px solid #e5e7eb;
+    border-right: 1px solid #e5e7eb;
+}
+.subscription-plan .plan-table tbody tr.plan-row:nth-of-type(even) th,
+.subscription-plan .plan-table tbody tr.plan-row:nth-of-type(even) td.plan-offer-value {
+    background: #f9fafb;
+}
+.subscription-plan .plan-table tbody tr.plan-row th,
+.subscription-plan .plan-table tbody tr.plan-row td {
+    border-bottom: 1px solid #f0f1f3;
+}
+.subscription-plan .plan-table tfoot td.plan-offer-action {
+    padding: 1rem .5rem 1.25rem .5rem;
+    border-bottom: 1px solid #e5e7eb;
+    border-radius: 0 0 12px 12px;
+}
+.subscription-plan .plan-novalue {
+    color: #9ca3af;
+}
+
+/* Section titles (features, services). */
+.subscription-plan .plan-table tr.plan-section th.plan-section-name {
+    text-align: left;
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #6b7280;
+    padding: 1.5rem .5rem .5rem .5rem;
+    border-bottom: 2px solid #e5e7eb;
+}
+.subscription-plan .plan-table tr.plan-section td.plan-section-filler {
+    border-bottom: 2px solid #e5e7eb;
+}
+
+/* --- Several plans : cards --- */
+.subscription-plans {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1.5rem;
+    max-width: 1100px;
+    margin: 1rem auto 2rem auto;
+}
+.subscription-plan-card {
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .06);
+    transition: box-shadow .15s ease-in-out, transform .15s ease-in-out;
+}
+.subscription-plan-card:hover {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .1);
+    transform: translateY(-2px);
+}
+.subscription-plan-card .plan-name {
+    font-size: 1.3rem;
+    font-weight: 600;
+    margin-bottom: .75rem;
+}
+.subscription-plan-card .plan-description {
+    flex: 1 1 auto;
+    color: #4b5563;
+    line-height: 1.55;
+    margin-bottom: 1.25rem;
+}
+.subscription-plan-card .plan-card-action {
+    text-align: center;
+}
+
+/* --- Offer page (offer.php) --- */
+.subscription-offer .offer-info {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+}
+.subscription-offer .offer-info .row:nth-child(even) {
+    background: #f9fafb;
+}
+.subscription-offer .offer-info .header {
+    font-weight: 600;
+    color: #374151;
+}
+.subscription-offer .offer-pricing {
+    margin-top: 1.5rem;
+}
+.subscription-offer .offer-pricing .captions h3 {
+    font-size: 1.1rem;
+    margin-bottom: 0;
+}
+
+/* Old layout compatibility (plan_header template). */
 .plan-header {
     flex-direction: column;
 }
-
 .plan-header .name {
     font-size: 150%;
 }
 
-.subscription-plan .col {
-    padding: 10px;
-}
-
-.subscription-plan .row {
-    padding-bottom: 10px;
-}
-
-.subscription-plan .offer-1 {
-    background-color: [[config:offer1bgcolor|app_subscribe]];
-    color: [[config:offer1color|app_subscribe]];
-}
-
-.subscription-plan .offer-2 {
-    background-color: [[config:offer2bgcolor|app_subscribe]];
-    color: [[config:offer2color|app_subscribe]];
-}
-
-.subscription-plan .offer-3 {
-    background-color: [[config:offer3bgcolor|app_subscribe]];
-    color: [[config:offer3color|app_subscribe]];
-}
-
-.subscription-plan .offer-4 {
-    background-color: [[config:offer4bgcolor|app_subscribe]];
-    color: [[config:offer4color|app_subscribe]];
+@media (max-width: 767px) {
+    .subscription-plan .plan-header .plan-name {
+        font-size: 1.5rem;
+    }
+    .subscription-plan .plan-table {
+        border-spacing: 6px 0;
+    }
+    .subscription-plan .plan-table .plan-item {
+        width: 40%;
+    }
+    .subscription-plan .plan-offer-price .amount {
+        font-size: 1.4rem;
+    }
 }

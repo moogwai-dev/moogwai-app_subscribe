@@ -22,7 +22,7 @@ class subscription_created extends base {
      * Init method.
      */
     protected function init() {
-        $this->data['crud'] = 'w';
+        $this->data['crud'] = 'c';
         $this->data['objecttable'] = 'app_subscribe_subscription';
     }
 
@@ -42,11 +42,8 @@ class subscription_created extends base {
      * Throw CodingException or debugging() notice in case of any problems.
      */
     protected function validate_data() {
-        if (empty($this->data['other'])) {
-            throw new CodingException("subscription_created needs a Subscription as argument for 'other'.");
-        }
-        if (!$this->data['other'] instanceof BillItem) {
-            throw new CodingException("other Should be a Subscription object.");
+        if (empty($this->data['other']['offerid'])) {
+            throw new CodingException("subscription_created needs an 'offerid' in 'other'.");
         }
     }
 }

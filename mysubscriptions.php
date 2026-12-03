@@ -11,6 +11,8 @@ require('../../config.php');
 use moogwai_backoffice\core\context\context_app;
 use app_subscribe\Subscription;
 
+require_login();
+
 $url = new moogwai_url('/app/subscribe/mysubscriptions.php');
 $context = context_app::instance('subscribe');
 
@@ -24,13 +26,18 @@ $subscriptions = Subscription::get_instances(['userid' => $USER->id]);
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('mysubscriptions', 'app_subscribe'));
 
-if (Subscription::count_instances(['userid' => $USER->id]) == 0) {
+if (empty($subscriptions)) {
     echo $OUTPUT->box_start();
     echo $OUTPUT->notification(get_string('nosubscriptions', 'app_subscribe'));
     echo $OUTPUT->box_end();
 } else {
-    echo $renderer->subscription_filter();
     echo $renderer->my_subscriptions($subscriptions);
+}
+
+// Seats bought for others (or not yet given).
+if ($DB->record_exists('app_subscribe_subscription', ['ownerid' => $USER->id, 'deleted' => 0])) {
+    $seatsurl = new moogwai_url('/app/subscribe/myseats.php');
+    echo $OUTPUT->single_button($seatsurl, get_string('myseats', 'app_subscribe'), 'get');
 }
 
 echo $OUTPUT->footer();

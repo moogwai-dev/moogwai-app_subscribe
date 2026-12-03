@@ -56,14 +56,15 @@ class Subscribe extends DBObject {
 
             $this->load();
         } else {
-            $lastordering = $DB->get_field(self::$table, 'MAX(ordering)', []);
-            $lastordering++;
-
             // Initiate empty fields.
             $this->record->id = 0;
-            $this->record->name = get_string('newstore', 'app_rentit');
+            $this->record->name = get_string('newinstance', 'app_subscribe');
             $this->record->ownerid = 0;
             $this->record->shopid = 0;
+            $this->record->ordering = 0;
+            $this->record->appcomponent = '';
+            $this->record->autoassignbuyer = 1;
+            $this->record->deleted = 0;
         }
     }
 
@@ -77,6 +78,11 @@ class Subscribe extends DBObject {
 
         if (is_object($idorrecord)) {
             $idorrecord = $idorrecord->id;
+        }
+
+        if (empty($idorrecord)) {
+            // New unsaved objects are never cached.
+            return new Subscribe(0, $light);
         }
 
         if (array_key_exists($idorrecord, $SUBSCRIBES)) {
@@ -104,20 +110,29 @@ class Subscribe extends DBObject {
     /**
      * Get subscribe instances.
      */
-    public static function get_instances($filter, $light = false) {
-        return parent::_get_instances(self::$table, $filter, $light);
+    public static function get_instances($filter, $light = false, $order = 'ordering') {
+        // Always exclude soft-deleted instances.
+        $filter['deleted'] = 0;
+        return parent::_get_instances(self::$table, $filter, $light, $order);
+    }
+
+    /**
+     * Soft deletes the subscribe instance and all its plans.
+     */
+    public function delete() {
+        $plans = Plan::get_instances(['subscribeid' => $this->record->id], true);
+        foreach ($plans as $plan) {
+            $plan->delete();
+        }
+        parent::_delete();
     }
 
     /**
      * Exports for rendering.
      */
     public function export_for_template(renderer_base $renderer) {
-        $template = $this->record;
-        $filtermanager = filter_manager::instance();
+        $template = clone($this->record);
 
-        $context = get_system_context();
-
-        $level = 0;
         if (!empty($this->plans)) {
             $template->hasplans = true;
             foreach ($this->plans as $plan) {

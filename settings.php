@@ -52,6 +52,24 @@ if ($hassiteconfig) {
         $settings->add(new config_text($key, $label, $desc, $default));
     }
 
+    $settings->add(new heading('notifhdr', get_string('notifications', 'app_subscribe'), ''));
+    $settings->add(new config_text('app_subscribe/expiryreminderdays', get_string('expiryreminderdays', 'app_subscribe'),
+        get_string('expiryreminderdays_desc', 'app_subscribe'), 7));
+
+    $settings->add(new heading('stripehdr', get_string('stripe', 'app_subscribe'), get_string('stripe_desc', 'app_subscribe')));
+
+    $key = 'app_subscribe/stripe_apikey';
+    $settings->add(new config_text($key, get_string('stripe_apikey', 'app_subscribe'), get_string('stripe_apikey_desc', 'app_subscribe'), ''));
+
+    $key = 'app_subscribe/stripe_webhooksecret';
+    $settings->add(new config_text($key, get_string('stripe_webhooksecret', 'app_subscribe'), get_string('stripe_webhooksecret_desc', 'app_subscribe'), ''));
+
+    $key = 'app_subscribe/stripe_createusers';
+    $settings->add(new config_checkbox($key, get_string('stripe_createusers', 'app_subscribe'), get_string('stripe_createusers_desc', 'app_subscribe'), 1));
+
+    $key = 'app_subscribe/stripe_serviceuser';
+    $settings->add(new config_text($key, get_string('stripe_serviceuser', 'app_subscribe'), get_string('stripe_serviceuser_desc', 'app_subscribe'), ''));
+
     /*
     if (app_subscribe_supports_feature('emulate/community') == 'pro') {
         $promanager = pro_manager::instance();

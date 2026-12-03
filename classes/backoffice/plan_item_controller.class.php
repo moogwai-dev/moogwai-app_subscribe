@@ -15,6 +15,7 @@ use StdClass;
 use moogwai_url;
 use moogwai_backoffice\core\context\context_app;
 use moogwai_backoffice\exceptions\CodingException;
+use app_subscribe\context\context_plan;
 
 // Note that other use cases are handled by the plan/plans.php script.
 
@@ -74,12 +75,26 @@ class plan_item_controller {
             $this->received = true;
             return;
         } else {
-            $this->data = new StdClass;
+            $this->data = new StdClass();
         }
 
         switch ($cmd) {
             case 'delete':
                 $this->data->planitemid = required_param('planitemid', PARAM_INT);
+                $this->data->planid = required_param('planid', PARAM_INT);
+                break;
+
+            case 'paste':
+                // Pastes the plan items registered in the session clipboard (generic core_copy / core_move).
+                $this->data->component = required_param('component', PARAM_COMPONENT);
+                $this->data->entity = required_param('entity', PARAM_ALPHANUMEXT);
+                $this->data->planid = required_param('planid', PARAM_INT);
+                break;
+
+            case 'groupdelete':
+                $this->data->component = required_param('component', PARAM_COMPONENT);
+                $this->data->entity = required_param('entity', PARAM_ALPHANUMEXT);
+                $this->data->ids = required_param('ids', PARAM_SEQUENCE);
                 $this->data->planid = required_param('planid', PARAM_INT);
                 break;
         }
@@ -106,6 +121,27 @@ class plan_item_controller {
             return new moogwai_url('/app/subscribe/planitems.php', ['planid' => $this->data->planid]);
         }
 
+        if ($this->cmd == 'paste') {
+            return $this->paste();
+        }
+
+        if ($this->cmd == 'groupdelete') {
+            if ($this->data->component == 'app_subscribe' && $this->data->entity == 'planitem') {
+                foreach (explode(',', $this->data->ids) as $id) {
+                    // The checkall box may send a 0.
+                    if (empty($id)) {
+                        continue;
+                    }
+                    // Only items of the current plan can be deleted from this page.
+                    $params = ['id' => $id, 'planid' => $this->data->planid, 'deleted' => 0];
+                    if ($DB->record_exists('app_subscribe_plan_item', $params)) {
+                        PlanItem::instance($id, true)->delete();
+                    }
+                }
+            }
+            return new moogwai_url('/app/subscribe/planitems.php', ['planid' => $this->data->planid]);
+        }
+
         if ($this->cmd == 'edit' || $this->cmd == 'add') {
 
             $planitem = $this->data;
@@ -115,6 +151,7 @@ class plan_item_controller {
             if (empty($planitem->id)) {
                 // Creating new.
                 $planitem->timecreated = time();
+                $planitem->deleted = 0;
                 $ordering = $DB->get_field('app_subscribe_plan_item', 'MAX(ordering)', ['planid' => $planitem->planid]);
                 $planitem->ordering = $ordering + 1;
                 $planitem->id = $DB->insert_record('app_subscribe_plan_item', $planitem);
@@ -130,6 +167,65 @@ class plan_item_controller {
 
             return PlanItem::instance($planitem);
         }
+    }
+
+    /**
+     * Pastes the clipboard plan items into the current plan.
+     * Copy duplicates the items, move duplicates then deletes the originals.
+     * The clipboard is cleared after a move (the originals are gone), kept after a copy.
+     * @return moogwai_url the return url.
+     */
+    protected function paste() {
+        global $DB, $SESSION;
+
+        $returnurl = new moogwai_url('/app/subscribe/planitems.php', ['planid' => $this->data->planid]);
+
+        if ($this->data->component != 'app_subscribe' || $this->data->entity != 'planitem') {
+            return $returnurl;
+        }
+        if (empty($SESSION->clipboard['app_subscribe']['planitem'])) {
+            return $returnurl;
+        }
+        $clipboard = $SESSION->clipboard['app_subscribe']['planitem'];
+        if (is_null($clipboard->ids)) {
+            throw new CodingException("Ids should be set in clipboard");
+        }
+
+        $done = 0;
+        foreach (explode(',', $clipboard->ids) as $id) {
+            $id = (int) $id;
+            // The checkall box may send a 0.
+            if (empty($id)) {
+                continue;
+            }
+            $sourcerec = $DB->get_record('app_subscribe_plan_item', ['id' => $id, 'deleted' => 0]);
+            if (!$sourcerec) {
+                // Deleted since copied.
+                continue;
+            }
+            // The user must be able to manage the source plan too (clipboard ids come from the client).
+            require_capability('app/subscribe:manageplan', context_plan::instance($sourcerec->planid));
+
+            if ($clipboard->action == 'move' && $sourcerec->planid == $this->data->planid) {
+                // Moving into the same plan is a no-op.
+                continue;
+            }
+
+            $from = PlanItem::instance($id, true);
+            $from->duplicate(['planid' => $this->data->planid]);
+            if ($clipboard->action == 'move') {
+                $from->delete();
+            }
+            $done++;
+        }
+
+        if ($clipboard->action == 'move') {
+            unset($SESSION->clipboard['app_subscribe']['planitem']);
+        }
+
+        \moogwai_backoffice\core\notification::success(get_string('planitemspasted', 'app_subscribe', $done));
+
+        return $returnurl;
     }
 
     /**

@@ -13,6 +13,7 @@ defined('MOOGWAI_INTERNAL') || die();
 
 use moogwai_backoffice\core\form\moogwaiform;
 use moogwai_backoffice\core\context\context_app;
+use app_subscribe\seat_manager;
 
 /**
  * A form to edit plan instances
@@ -67,7 +68,11 @@ class subscription_form extends moogwaiform {
         $mform->setType('planid', PARAM_INT);
 
         // User
-        $users = $DB->get_records_menu('user', ['deleted' => 0, 'suspended' => 0], 'lastname,firstname', 'CONCAT(lastname,firstname)');
+        $users = [];
+        $userrecs = $DB->get_records('user', ['deleted' => 0, 'suspended' => 0], 'lastname,firstname', 'id,firstname,lastname');
+        foreach ($userrecs as $u) {
+            $users[$u->id] = $u->lastname.' '.$u->firstname;
+        }
         $mform->addElement('searchableselector', 'userid', get_string('user'), $users);
 
         // Associated offer.
@@ -87,6 +92,30 @@ class subscription_form extends moogwaiform {
 
         // Adding submit and reset button.
         $this->add_action_buttons();
+    }
+
+    /**
+     * Refuses a second subscription of a user to an offer on an overlapping period.
+     * Re-adding exactly the same subscription is accepted : the controller then does nothing (idempotence).
+     * @param array $data
+     * @param array $files
+     * @return array
+     */
+    public function validation($data, $files) {
+        $errors = parent::validation($data, $files);
+
+        $start = (int) $data['timemodified'];
+        $end = seat_manager::period_end($start, (int) $data['durationtime']);
+        $id = (int) ($data['id'] ?? 0);
+        $conflict = seat_manager::find_overlap((int) $data['userid'], (int) $data['offerid'], $start, $end, $id);
+        if ($conflict) {
+            $identical = !$id && $conflict->timestart == $start && $conflict->timeend == $end;
+            if (!$identical) {
+                $errors['timemodified'] = get_string('errorsubscriptionoverlap', 'app_subscribe');
+            }
+        }
+
+        return $errors;
     }
 
     /**

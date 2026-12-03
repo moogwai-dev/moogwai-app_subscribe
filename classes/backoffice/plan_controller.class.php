@@ -13,6 +13,7 @@ use app_subscribe\Plan;
 use StdClass;
 use moogwai_url;
 use moogwai_backoffice\core\context\context_app;
+use app_subscribe\context\context_plan;
 use moogwai_backoffice\exceptions\CodingException;
 
 // Note that other use cases are handled by the plan/plans.php script.
@@ -68,12 +69,14 @@ class plan_controller {
 
         if (!empty($data)) {
             $this->data = (object)$data; // From form.
-            $this->data->subscribeid = required_param('id', PARAM_INT); // From URL context.
+            if (empty($this->data->subscribeid)) {
+                $this->data->subscribeid = required_param('subscribeid', PARAM_INT); // From URL context.
+            }
             $this->data->id = optional_param('planid', 0, PARAM_INT); // From URL context.
             $this->received = true;
             return;
         } else {
-            $this->data = new StdClass;
+            $this->data = new StdClass();
         }
 
         switch ($cmd) {
@@ -101,10 +104,10 @@ class plan_controller {
 
         if ($this->cmd == 'deleteplan') {
             // If master plan, must delete all slaves.
-            $theplan = Plan::instance($this->data->planid);
+            $theplan = Plan::instance($this->data->planid, true);
             $theplan->delete();
 
-            return new moogwai_url('/app/subscribe/index.php');
+            return new moogwai_url('/app/subscribe/plans.php', ['subscribeid' => $theplan->subscribeid]);
         }
 
         if ($this->cmd == 'edit' || $this->cmd == 'add') {
@@ -112,11 +115,16 @@ class plan_controller {
 
             $plan->descriptionformat = $plan->description_editor['format'];
             $plan->description = $plan->description_editor['text'];
+            $plan->enabled = empty($plan->enabled) ? 0 : 1;
             $plan->timemodified = time();
 
             if (empty($plan->id)) {
                 // Creating new.
                 $plan->timecreated = time();
+                $plan->deleted = 0;
+                $maxordering = $DB->get_field_sql('SELECT MAX(ordering) FROM {app_subscribe_plan} WHERE subscribeid = ?',
+                    [$plan->subscribeid]);
+                $plan->ordering = (int) $maxordering + 1;
                 $plan->id = $DB->insert_record('app_subscribe_plan', $plan);
             } else {
                 // Updating.

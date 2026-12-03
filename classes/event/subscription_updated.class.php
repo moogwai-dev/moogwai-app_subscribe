@@ -16,13 +16,13 @@ use app_subscribe\Subscription;
 /**
  * Event for when a subscription is updated.
  */
-class subscrition_updated extends base {
+class subscription_updated extends base {
 
     /**
      * Init method.
      */
     protected function init() {
-        $this->data['crud'] = 'w';
+        $this->data['crud'] = 'u';
         $this->data['objecttable'] = 'app_subscribe_subscription';
     }
 
@@ -42,11 +42,8 @@ class subscrition_updated extends base {
      * Throw CodingException or debugging() notice in case of any problems.
      */
     protected function validate_data() {
-        if (empty($this->data['other'])) {
-            throw new CodingException("subscription_updated needs a subscription as argument for 'other'.");
-        }
-        if (!$this->data['other'] instanceof Subscription) {
-            throw new CodingException("other Should be a Subscription object.");
+        if (empty($this->data['other']['offerid'])) {
+            throw new CodingException("subscription_updated needs an 'offerid' in 'other'.");
         }
     }
 }

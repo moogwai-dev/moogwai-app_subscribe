@@ -49,7 +49,7 @@ class plan_item_form extends moogwaiform {
             'subdirs' => false,
             'maxfiles' => $maxfiles,
             'maxbytes' => $maxbytes,
-            'context' => $context,
+            'context' => $appcontext,
         ];
 
         $mform =& $this->_form;
@@ -58,16 +58,17 @@ class plan_item_form extends moogwaiform {
         $mform->addElement('html', $OUTPUT->heading(get_string($this->_customdata['what'].'planitem', 'app_subscribe')));
 
         // Adding fieldset.
-        $attributes = 'size="50" maxlength="128"';
-        $shortattributes = 'size="16" maxlength="16"';
+        $attributes = 'size="50" maxlength="255"';
+        $shortattributes = 'size="16" maxlength="128"';
 
         $mform->addElement('text', 'name', get_string('name'), $attributes);
         $mform->addRule('name', null, 'required');
-        $mform->setType('name', PARAM_TEXT);
+        $mform->setType('name', PARAM_RAW);
 
         $mform->addElement('text', 'shortname', get_string('shortname', 'app_subscribe'), $shortattributes);
         $mform->addHelpButton('shortname', 'shortname', 'app_subscribe');
         $mform->setType('shortname', PARAM_TEXT);
+        $mform->addRule('shortname', null, 'required');
 
         $options = [
             'feature' => get_string('feature', 'app_subscribe'),

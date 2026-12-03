@@ -74,7 +74,7 @@ class offer_controller {
             $this->received = true;
             return;
         } else {
-            $this->data = new StdClass;
+            $this->data = new StdClass();
         }
 
         switch ($cmd) {
@@ -102,7 +102,7 @@ class offer_controller {
 
         if ($this->cmd == 'deleteoffer') {
             // If master offer, must delete all slaves.
-            $theoffer = Offer::instance($this->data->offerid);
+            $theoffer = Offer::instance($this->data->offerid, true);
             $theoffer->delete();
 
             return new moogwai_url('/app/subscribe/offers.php', ['planid' => $theoffer->planid]);
@@ -115,15 +115,21 @@ class offer_controller {
             $offer->descriptionformat = $offer->description_editor['format'];
             $offer->description = $offer->description_editor['text'];
             $offer->timemodified = time();
+            // Currency amount, 2 decimals (the form validated the input).
+            $offer->monthlyrate = round((float) ($offer->monthlyrate ?? 0), 2);
 
             if (empty($offer->id)) {
                 // Creating new.
                 $offer->timecreated = time();
+                $offer->deleted = 0;
                 $maxordering = $DB->get_field('app_subscribe_offer', 'MAX(ordering)', ['planid' => $offer->planid]);
                 $offer->ordering = $maxordering + 1;
                 $offer->id = $DB->insert_record('app_subscribe_offer', $offer);
+                $rolechanged = false;
             } else {
                 // Updating.
+                $formerrole = $DB->get_field('app_subscribe_offer', 'rolename', ['id' => $offer->id]);
+                $rolechanged = isset($offer->rolename) && $offer->rolename !== $formerrole;
                 $DB->update_record('app_subscribe_offer', $offer);
             }
 
@@ -140,6 +146,11 @@ class offer_controller {
                                 $context, 'app_subscribe', 'offerdescription', $offer->id);
 
                 $DB->update_record('app_subscribe_offer', $offer);
+            }
+
+            if ($rolechanged) {
+                // Seat holders switch to the new role.
+                \app_subscribe\seat_manager::sync_offer((int) $offer->id);
             }
 
             return Offer::instance($offer);

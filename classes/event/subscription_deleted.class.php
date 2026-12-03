@@ -21,7 +21,7 @@ class subscription_deleted extends base {
      * Init method.
      */
     protected function init() {
-        $this->data['crud'] = 'w';
+        $this->data['crud'] = 'd';
         $this->data['objecttable'] = 'app_subscribe_subscription';
     }
 

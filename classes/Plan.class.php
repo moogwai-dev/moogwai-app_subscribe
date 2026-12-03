@@ -80,19 +80,29 @@ class Plan extends DBObject {
             $this->record->id = 0;
             $this->record->name = get_string('newplan', 'app_subscribe');
             $this->record->subscribeid = 0;
+            $this->record->description = '';
+            $this->record->enabled = 1;
+            $this->record->ordering = 0;
+            $this->record->deleted = 0;
         }
     }
 
     /**
      * Get a single instance
-     * @param int $id
-     * @param object $caller a parent object to set 
+     * @param int|object $idorrecord
+     * @param bool $light lightweight instance
+     * @param object $caller a parent object to set
      */
-    public static function instance($idorrecord, $caller = null) {
+    public static function instance($idorrecord, $light = false, $caller = null) {
         static $PLANS = [];
 
         if (is_object($idorrecord)) {
             $idorrecord = $idorrecord->id;
+        }
+
+        if (empty($idorrecord)) {
+            // New unsaved objects are never cached.
+            return new Plan(0, $light, $caller);
         }
 
         if (array_key_exists($idorrecord, $PLANS)) {
@@ -103,7 +113,7 @@ class Plan extends DBObject {
         }
 
         // A new object in memory.
-        $PLANS[$idorrecord] = new Plan($idorrecord, $light);
+        $PLANS[$idorrecord] = new Plan($idorrecord, $light, $caller);
         return $PLANS[$idorrecord];
     }
 
@@ -113,11 +123,11 @@ class Plan extends DBObject {
     public function load() {
         if ($this->islight) {
             $params = ['planid' => $this->record->id];
-            $this->offers = Offer::get_instances($params, false, 'id', '*', 0, '', $this);
+            $this->offers = Offer::get_instances($params, false, 'ordering', '*', 0, '', $this);
             $params = ['planid' => $this->record->id, 'itemtype' => 'feature'];
-            $this->features = PlanItem::get_instances($params, false, 'id', '*', 0, '', $this);
+            $this->features = PlanItem::get_instances($params, false, 'ordering', '*', 0, '', $this);
             $params = ['planid' => $this->record->id, 'itemtype' => 'service'];
-            $this->services = PlanItem::get_instances($params, false, 'id', '*', 0, '', $this);
+            $this->services = PlanItem::get_instances($params, false, 'ordering', '*', 0, '', $this);
             $this->subscribe = Subscribe::instance($this->subscribeid, true); // Ask for light object;
         }
         $this->islight = false;
@@ -128,17 +138,19 @@ class Plan extends DBObject {
      * @param array $filter
      * @param bool $light
      */
-    public static function get_instances($filter, $light = false) {
-        return parent::_get_instances(self::$table, $filter, $light);
+    public static function get_instances($filter, $light = false, $order = 'ordering', $fields = '*',
+                                         $limitfrom = 0, $limitnum = '', $caller = null) {
+        $filter['deleted'] = 0;
+        return parent::_get_instances(self::$table, $filter, $light, $order, $fields, $limitfrom, $limitnum, $caller);
     }
 
     /**
-     * Get some instances
+     * Count non deleted instances
      * @param array $filter
-     * @param bool $light
      */
-    public static function count_instances($filter, $limitfrom = 0, $limitnum = '') {
-        return parent::_count_instances(self::$table, $filter, $limitfrom, $limitnum);
+    public static function count_instances($filter) {
+        $filter['deleted'] = 0;
+        return parent::_count_instances(self::$table, $filter);
     }
 
     public function get_name() {
@@ -165,25 +177,22 @@ class Plan extends DBObject {
             $userid = is_object($user) ? $user->id : $user;
         }
 
-        $found = false;
-        $plans = $DB->get_recordset('app_subscribe_plan', ['deleted' => 0, 'enabled' => 1]);
-        if (!$plans->valid()) {
-            return null;
-        }
-        $plan = (object) next($plans);
-        while (!$found && $plan) {
-            $planid = $plan->id;
-            $context = context_plan::instance($planid);
-            if (has_capability('app/subscribe:managesubscriptions', $context, $user)) {
+        $found = null;
+        $plans = $DB->get_recordset('app_subscribe_plan', ['deleted' => 0, 'enabled' => 1], 'ordering, id');
+        foreach ($plans as $plan) {
+            $context = context_plan::instance($plan->id);
+            $caps = ['app/subscribe:managesubscriptions', 'app/subscribe:viewall'];
+            if (has_any_capability($caps, $context, $userid)) {
+                $found = $plan;
                 break;
             }
-            $plan = (object) next($plans);
         }
         $plans->close();
 
-        if (!$plan) {
+        if (!$found) {
             return null;
         }
+        $plan = $found;
 
         if ($idonly) {
             return $plan->id;
@@ -198,13 +207,16 @@ class Plan extends DBObject {
     public function export_for_template(renderer_base $renderer) {
         global $OUTPUT;
 
-        $template = $this->record;
+        // Work on a copy : never alter the DB record (would be saved back filtered).
+        $template = clone($this->record);
         $filtermanager = filter_manager::instance();
 
         $template->name = $this->get_name();
         $template->description = $filtermanager->filter_text($template->description, $this->context);
         $template->hasservices = false;
         $template->hasfeatures = false;
+
+        $template->offercount = 0;
 
         // Setup offer names
         if (!empty($this->offers)) {
@@ -213,8 +225,9 @@ class Plan extends DBObject {
                 $offertpl = $offer->export_for_template($renderer);
                 $offertpl->offernum = $num;
                 $subscribeurl = new moogwai_url('/app/subscribe/subscribe.php', ['offer' => $offer->id]);
-                $offertpl->subscribebutton = $OUTPUT->single_button($subscribeurl, get_string('subscribe', 'app_subscribe'), 'post', true, $attrs);
+                $offertpl->subscribebutton = $OUTPUT->single_button($subscribeurl, get_string('subscribe', 'app_subscribe'), 'post');
                 $template->offers[] = $offertpl;
+                $template->offercount++;
                 $num++;
             }
         }
@@ -226,12 +239,15 @@ class Plan extends DBObject {
                 $itemtpl->itemoffers = []; // Need to mask upper offers array.
                 $num = 1;
                 foreach ($this->offers as $offer) {
-                    $offeritem = $offer->items[$planitem->id];
+                    $offeritem = $offer->items[$planitem->id] ?? null;
                     if ($offeritem) {
                         $offeritemtpl = $offeritem->export_for_template($renderer);
-                        $offeritemtpl->offernum = $num;
-                        $itemtpl->itemoffers[] = $offeritemtpl;
+                    } else {
+                        // Keep the columns aligned : an empty cell for an offer without this item.
+                        $offeritemtpl = (object) ['value' => '<span class="plan-novalue">&#8212;</span>'];
                     }
+                    $offeritemtpl->offernum = $num;
+                    $itemtpl->itemoffers[] = $offeritemtpl;
                     $num++;
                 }
                 $template->features[] = $itemtpl;
@@ -245,26 +261,32 @@ class Plan extends DBObject {
                 $itemtpl->itemoffers = []; // Need to mask upper offers array.
                 $num = 1;
                 foreach ($this->offers as $offer) {
-                    $offeritem = $offer->items[$planitem->id];
+                    $offeritem = $offer->items[$planitem->id] ?? null;
                     if ($offeritem) {
                         $offeritemtpl = $offeritem->export_for_template($renderer);
-                        $offeritemtpl->offernum = $num;
-                        $itemtpl->itemoffers[] = $offeritemtpl;
+                    } else {
+                        // Keep the columns aligned : an empty cell for an offer without this item.
+                        $offeritemtpl = (object) ['value' => '<span class="plan-novalue">&#8212;</span>'];
                     }
+                    $offeritemtpl->offernum = $num;
+                    $itemtpl->itemoffers[] = $offeritemtpl;
                     $num++;
                 }
                 $template->services[] = $itemtpl;
             }
         }
 
+        // Subscribe buttons are repeated under the comparison table when it has rows.
+        $template->hasitems = $template->hasfeatures || $template->hasservices;
+
         return $template;
     }
 
     /**
-     * Delete this instance (and all related things).
+     * Soft delete this instance (and all related things).
      */
     public function delete() {
-        $planitems = PlanItem::get_instances(['planid' => $this->id], $light = true);
+        $planitems = PlanItem::get_instances(['planid' => $this->id], true);
         if ($planitems) {
             foreach ($planitems as $pi) {
                 $pi->delete();
@@ -272,7 +294,7 @@ class Plan extends DBObject {
         }
 
         // Offer items should be gone already. So continue with offers.
-        $offers = Offer::get_instances(['planid' => $this->id], $light = true);
+        $offers = Offer::get_instances(['planid' => $this->id], true);
         if ($offers) {
             foreach ($offers as $o) {
                 $o->delete();
@@ -280,7 +302,7 @@ class Plan extends DBObject {
         }
 
         // Finish with subscriptions.
-        $subscriptions = Subscription::get_instances(['planid' => $this->id], $light = true);
+        $subscriptions = Subscription::get_instances(['planid' => $this->id], true);
         if ($subscriptions) {
             foreach ($subscriptions as $s) {
                 $s->delete();

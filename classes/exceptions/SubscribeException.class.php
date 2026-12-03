@@ -10,8 +10,11 @@ namespace app_subscribe\exceptions;
 
 defined('MOOGWAI_INTERNAL') || die;
 
-use moogwai_backoffice\exceptions\MoogwaException;
+use moogwai_backoffice\exceptions\MoogwaiException;
 
-class subscribeException extends MoogwaiException {
+/**
+ * Subscribe specific exception.
+ */
+class SubscribeException extends MoogwaiException {
     
 }

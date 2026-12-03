@@ -17,7 +17,10 @@ function xmldb_app_subscribe_uninstall() {
     global $DB, $CFG;
 
     // Unregister from app table.
-    $app = $DB->get_record('app', ['component' => 'app_subscribe']);
-    $DB->delete_records('app', ['id' => $app->id]);
-    $DB->delete_records('context', ['contextlevel' => CONTEXT_APP, 'instanceid' => $app->id]);
+    if ($app = $DB->get_record('app', ['component' => 'app_subscribe'])) {
+        $DB->delete_records('app', ['id' => $app->id]);
+        $DB->delete_records('context', ['contextlevel' => CONTEXT_APP, 'instanceid' => $app->id]);
+    }
+    // Remove app internal contexts (subscribe, plan, offer levels).
+    $DB->delete_records_list('context', 'contextlevel', [200, 210, 220]);
 }

@@ -18,16 +18,17 @@ use app_subscribe\context\context_plan;
 $planid = required_param('planid', PARAM_INT);
 $planitemid = optional_param('planitemid', 0, PARAM_INT);
 
-$appcontext = context_app::instance('subscribe');
+$DB->get_record('app_subscribe_plan', ['id' => $planid, 'deleted' => 0], 'id', MUST_EXIST);
+if ($planitemid) {
+    // The item must belong to the plan.
+    $DB->get_record('app_subscribe_plan_item', ['id' => $planitemid, 'planid' => $planid, 'deleted' => 0], 'id', MUST_EXIST);
+}
 
 require_login();
-require_capability('app/subscribe:managesubscribe', $appcontext);
 
-if ($planitemid) {
-    // Check user can edit this planitem.
-    $planitemcontext = context_plan::instance($planitemid);
-    require_capability('app/subscribe:manageplan', $planitemcontext);
-}
+// Plan items are managed at plan level.
+$context = context_plan::instance($planid);
+require_capability('app/subscribe:manageplan', $context);
 
 // Make page header and navigation.
 
@@ -36,17 +37,17 @@ $PAGE->set_url($url);
 $PAGE->set_context($context);
 $PAGE->set_title(get_string('pluginname', 'app_subscribe'));
 $PAGE->set_heading(get_string('pluginname', 'app_subscribe'));
-$PAGE->navbar->add(get_string('planitems', 'app_subscribe'));
+$returnurl = new moogwai_url('/app/subscribe/planitems.php', ['planid' => $planid]);
+$PAGE->breadcrumb->add(get_string('planitems', 'app_subscribe'), $returnurl);
 
 if ($planitemid) {
-    $planitem = PlanItem::instance($planitemid);
-    $formdata = new StdClass;
-    $formdata = $planitem->record;
+    $planitem = PlanItem::instance($planitemid, true);
+    $formdata = clone($planitem->record);
 
     $mform = new plan_item_form($url, ['what' => 'edit']);
     $mform->set_data($formdata);
 } else {
-    $formdata = new StdClass;
+    $formdata = new StdClass();
     $mform = new plan_item_form($url, ['what' => 'add']);
 }
 
@@ -56,7 +57,7 @@ if ($mform->is_cancelled()) {
 
 if ($data = $mform->get_data()) {
 
-    $cmd = ($itemid) ? 'edit' : 'add';
+    $cmd = ($planitemid) ? 'edit' : 'add';
     $controller = new plan_item_controller();
     $controller->receive($cmd, $data, $mform);
     $controller->process();

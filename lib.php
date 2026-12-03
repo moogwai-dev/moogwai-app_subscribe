@@ -7,11 +7,14 @@
 defined('MOOGWAI_INTERNAL') || die();
 
 use moogwai_backoffice\core\context\context_system;
+use moogwai_backoffice\exceptions\CodingException;
 use app_subscribe\OfferItem;
 use app_subscribe\Offer;
 use moogwai_backoffice\utilities\text;
 use moogwai_filter\manager as filter_manager;
 use moogwai_backoffice\output\inplace_editable;
+use app_subscribe\context\context_plan;
+use app_subscribe\context\context_offer;
 
 
 /**
@@ -24,52 +27,44 @@ use moogwai_backoffice\output\inplace_editable;
  * implementation path where to fetch resources.
  * @param string $feature a feature key to be tested.
  */
-function app_subscribe_supports_feature($feature = null) {
+function app_subscribe_supports_feature($feature = null, bool $getsupported = false) {
     static $supports;
-
-    if (!during_initial_install()) {
-        $config = get_config('app_subscribe');
-    }
 
     if (!isset($supports)) {
         $supports = [
             'pro' => [
+                'emulate' => ['community'],
             ],
             'community' => [
             ],
         ];
     }
 
-    // Check existance of the 'pro' dir in plugin.
-    if (is_dir(__DIR__.'/pro')) {
-        if ($feature == 'emulate/community') {
-            return 'pro';
-        }
-        if (empty($config->emulatecommunity)) {
-            $versionkey = 'pro';
-        } else {
-            $versionkey = 'community';
-        }
-    } else {
-        $versionkey = 'community';
+    if (!empty($getsupported)) {
+        return $supports;
     }
 
     if (empty($feature)) {
-        // Just return version.
-        return $versionkey;
+        throw new CodingException('<modname>_supports_feature() needs a non empty feature.');
     }
 
-    list($feat, $subfeat) = explode('/', $feature);
+    [$feat, $subfeat] = explode('/', $feature);
 
-    if (!array_key_exists($feat, $supports[$versionkey])) {
-        return false;
+    // Community prevails.
+    if (array_key_exists($feat, $supports['community'])) {
+        if (in_array($subfeat, $supports['community'][$feat])) {
+            return 'community';
+        }
     }
 
-    if (!in_array($subfeat, $supports[$versionkey][$feat])) {
-        return false;
+    if (array_key_exists($feat, $supports['pro'])) {
+        if (in_array($subfeat, $supports['pro'][$feat])) {
+            return 'pro';
+        }
     }
 
-    return $versionkey;
+    // Unkown feature.
+    return false;
 }
 
 
@@ -85,10 +80,6 @@ function app_subscribe_supports_feature($feature = null) {
 function app_subscribe_pluginfile($context, $filearea, $args, $forcedownload, array $options = []) {
     global $DB;
 
-    if ($context->contextlevel != CONTEXT_SYSTEM) {
-        return false;
-    }
-
     $areas = app_subscribe_get_file_areas();
 
     // Filearea must contain a real area.
@@ -96,12 +87,22 @@ function app_subscribe_pluginfile($context, $filearea, $args, $forcedownload, ar
         return false;
     }
 
-    $itemid = (int)array_shift($args);
+    // Description files are stored in the plan (resp. offer) own context.
+    $expectedlevels = [
+        'plandescription' => CONTEXT_APP_SUBSCRIBE_PLAN,
+        'offerdescription' => CONTEXT_APP_SUBSCRIBE_OFFER,
+    ];
+    if ($context->contextlevel != $expectedlevels[$filearea]) {
+        return false;
+    }
 
-    if ($filearea != 'subscribelogo') {
-        if (!$DB->get_record($areas[$filearea], ['id' => $itemid])) {
-            return false;
-        }
+    $itemid = (int)array_shift($args);
+    if ($itemid != $context->instanceid) {
+        return false;
+    }
+
+    if (!$DB->record_exists($areas[$filearea], ['id' => $itemid, 'deleted' => 0])) {
+        return false;
     }
 
     $fs = get_file_storage();
@@ -109,26 +110,14 @@ function app_subscribe_pluginfile($context, $filearea, $args, $forcedownload, ar
     $fullpath = "/$context->id/app_subscribe/$filearea/$itemid/$relativepath";
 
     if (!$file = $fs->get_file_by_hash(sha1($fullpath))) {
-        // Try getting an old file when subscribe was a block.
-
-        $filerec = new Stdclass;
-        $filerec->contextid = $context->id;
-        $filerec->component = 'app_subscribe';
-        $filerec->filearea = $filearea;
-        $filerec->itemid = $itemid;
-        $filerec->filepath = str_replace('//', '/', '/'.dirname($relativepath).'/');
-        $filerec->filename = basename($relativepath);
-
-        $file = $fs->create_file_from_storedfile($filerec, $oldfile);
-    } else {
-        if ($file->is_directory()) {
-            return false;
-        }
+        return false;
+    }
+    if ($file->is_directory()) {
+        return false;
     }
 
     // Finally send the file.
-    $forcedownload = true;
-    send_stored_file($file, 0, 0, $forcedownload, $options); // Download MUST be forced - security!
+    send_stored_file($file, 0, 0, $forcedownload, $options);
 }
 
 /**
@@ -142,14 +131,24 @@ function app_subscribe_get_file_areas() {
     ];
 }
 
-function app_subscribe_role_archetypes() {
-    $archetypes = [
-        'subscriptionmanager' => 'subscriptionmanager',
-    ];
-
-    return $archetypes;
+/**
+ * Formats a (possibly multilang) short text for display, invoking the multilang filter directly
+ * (string filters configuration is not reliable for this). Same as backoffice_renderer::format_name().
+ * @param string $text
+ * @param object $context
+ * @return string
+ */
+function app_subscribe_format_name($text, $context) {
+    $mlfilter = new \moogwai_filter_multilangenhanced\filter($context, []);
+    return clean_text($mlfilter->filter((string) $text));
 }
 
+/**
+ * In place editing callback : offer names and offer item values (the plan matrix).
+ * @param string $itemtype
+ * @param string $itemid
+ * @param mixed $newvalue
+ */
 function app_subscribe_inplace_editable($itemtype, $itemid, $newvalue) {
     global $DB, $OUTPUT;
 
@@ -167,51 +166,80 @@ function app_subscribe_inplace_editable($itemtype, $itemid, $newvalue) {
     switch($itemtype) {
         case 'offername': {
             $offer = Offer::instance($itemid, true);
+            require_capability('app/subscribe:manageplan', context_plan::instance($offer->planid));
+            $newvalue = clean_param($newvalue, PARAM_RAW_TRIMMED);
             $offer->name = $newvalue;
+            $offer->timemodified = time();
             $offer->save();
-            $newvaluedisplay = $filtermanager->filter_string($newvalue, $offer->get_context());
+            $newvaluedisplay = app_subscribe_format_name($newvalue, $offer->get_context());
             $return = new inplace_editable('app_subscribe', 'offername', $itemid, true,
-            $newvaluedisplay, $newvalue, '', get_string('edit'));
+            $newvaluedisplay, $newvalue, get_string('edit'), get_string('edit'));
             break;
         }
 
         case 'offeritemvalue': {
             if (text::strpos($itemid, ',') !== false) {
-                // OfferItem not yet registered
-                list($offerid, $planitemid) = explode(',', $itemid);
-                $offeritem = OfferItem::instance(0, true);
-                $offeritem->planitemid = $planitemid;
-                $offeritem->offerid = $offerid;
+                // OfferItem not yet registered for this (offer, planitem) pair of the matrix.
+                list($offerid, $planitemid) = array_map('intval', explode(',', $itemid));
+                // The plan item and the offer must belong to the same plan.
+                $sql = "SELECT pi.id
+                          FROM {app_subscribe_plan_item} pi
+                          JOIN {app_subscribe_offer} o ON o.planid = pi.planid
+                         WHERE pi.id = ? AND o.id = ? AND pi.deleted = 0 AND o.deleted = 0";
+                if (!$DB->record_exists_sql($sql, [$planitemid, $offerid])) {
+                    throw new \moogwai_backoffice\exceptions\MoogwaiException('invalidrecord', 'error');
+                }
+                // The page may be stale : reuse the record if it was created meanwhile.
+                $params = ['offerid' => $offerid, 'planitemid' => $planitemid, 'deleted' => 0];
+                if ($existingid = $DB->get_field('app_subscribe_offer_item', 'id', $params)) {
+                    $offeritem = OfferItem::instance($existingid, true);
+                } else {
+                    $offeritem = OfferItem::instance(0, true);
+                    $offeritem->planitemid = $planitemid;
+                    $offeritem->offerid = $offerid;
+                }
             } else {
-                $offeritem = OfferItem::instance($itemid, true);
+                $offeritem = OfferItem::instance((int) $itemid, true);
             }
-            $offeritem->timemodified = time();
 
+            $offer = $offeritem->get_offer();
+            require_capability('app/subscribe:manageplan', context_plan::instance($offer->planid));
+
+            $offeritem->timemodified = time();
             $valuetype = $offeritem->get_planitem()->itemvaluetype;
 
             switch($valuetype) {
                 case 'int':
                 case 'bool': {
-                    $DB->set_field('app_subscribe_offer_item', 'intvalue', $newvalue, ['id' => $itemid]);
+                    $newvalue = clean_param($newvalue, PARAM_INT);
+                    $offeritem->intvalue = $newvalue;
                     $newvaluedisplay = $newvalue;
                     if ($valuetype == 'bool') {
-                        $newvaluedisplay = ($newvalue) ? $pixiconok : $pixiconnook ;
+                        $newvaluedisplay = ($newvalue) ? $pixiconok : $pixiconnonok;
                     }
                     break;
                 }
                 case 'float': {
-                    $newvaluedisplay = $newvalue;
-                    $DB->set_field('app_subscribe_offer_item', 'floatvalue', $newvalue, ['id' => $itemid]);
+                    $newvalue = round((float) unformat_float($newvalue), 2); // Localised input, 2 decimals.
+                    $offeritem->floatvalue = $newvalue;
+                    $newvaluedisplay = format_float($newvalue, 2);
                     break;
                 }
-                case 'text': {
-                    $DB->set_field('app_subscribe_offer_item', 'textvalue', $newvalue, ['id' => $itemid]);
-                    $newvaluedisplay = $filtermanager->filter_string($newvalue, $offeritem->get_offer()->get_context());
+                default: {
+                    // 'string' value type.
+                    $newvalue = text::substr(clean_param($newvalue, PARAM_RAW_TRIMMED), 0, 64); // Column size.
+                    $offeritem->stringvalue = $newvalue;
+                    $newvaluedisplay = app_subscribe_format_name($newvalue, $offer->get_context());
                     break;
                 }
             }
+            // Insert (first edit of an offer/planitem pair) or update.
+            $itemid = $offeritem->save();
+            // Seat holders of the offer read the new value.
+            \app_subscribe\entitlements::purge_all();
+
             $return = new inplace_editable('app_subscribe', 'offeritemvalue', $itemid, true,
-            $newvaluedisplay, $newvalue, '', get_string('edit'));
+            $newvaluedisplay, $newvalue, get_string('edit'), get_string('edit'));
             if ($valuetype == 'bool') {
                 $options = [
                     0 => get_string('no'),
@@ -225,15 +253,4 @@ function app_subscribe_inplace_editable($itemtype, $itemid, $newvalue) {
     }
 
     return $return;
-}
-
-/**
- * Standard My Widget
- */
-function app_subscribe_my_widget() {
-    global $OUTPUT;
-
-    $template = new StdClass;
-    $template->mysubscriptionsurl = new moogwai_url('/app/subscribe/mysubscriptions.php');
-    return $OUTPUT->render_from_template('app_subscribe/my', $template);
 }

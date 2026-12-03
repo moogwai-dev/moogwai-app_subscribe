@@ -12,6 +12,7 @@ use StdClass;
 use moogwai_url;
 use moogwai_backoffice\exceptions\CodingException;
 use moogwai_backoffice\core\context\context;
+use moogwai_backoffice\core\context\context_custom;
 use moogwai_backoffice\core\context\context_helper;
 
 /**
@@ -19,26 +20,13 @@ use moogwai_backoffice\core\context\context_helper;
  *
  * @package   core_access
  */
-class context_offer extends context {
+class context_offer extends context_custom {
 
-    // Do not use 'contextlevel' as context uses it to access internal _contextlevel.
-    protected $localcontextlevel;
+    /** @var string Component defining the level. */
+    const COMPONENT = 'app_subscribe';
 
-    /**
-     * Please use context_user::instance($userid) if you need the instance of context.
-     * Alternatively if you know only the context id use context::instance_by_id($contextid)
-     *
-     * @param stdClass $record
-     */
-    protected function __construct(stdClass $record) {
-        parent::__construct($record);
-
-        $this->localcontextlevel = context_helper::get_context_level('app_subscribe', 'offer');
-
-        if ($record->contextlevel != $this->localcontextlevel->contextlevel) {
-            throw new CodingException('Invalid $record->contextlevel in context_user constructor.');
-        }
-    }
+    /** @var string Level name in the component's db/context.php. */
+    const LEVELNAME = 'offer';
 
     /**
      * Returns human readable context level name.
@@ -107,138 +95,4 @@ class context_offer extends context {
             $params + ['level' => $this->localcontextlevel->contextlevel], $sort);
     }
 
-    /**
-     * Returns offer context instance.
-     *
-     * @static
-     * @param int $storeid id from {user} table
-     * @param int $strictness
-     * @return context_user context instance
-     */
-    public static function instance($offerid, $strictness = IGNORE_MISSING) {
-        global $DB;
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'offer');
-
-        if ($context = context::cache_get($contextlevel->contextlevel, $offerid)) {
-            return $context;
-        }
-
-        if (!$record = $DB->get_record('context', ['contextlevel' => $contextlevel->contextlevel, 'instanceid' => $offerid])) {
-            // Try repair the context table adding the missing context instance.
-            if ($offer = $DB->get_record('app_subscribe_offer', ['id' => $offerid, 'deleted' => 0], '*', $strictness)) {
-                $plan = $DB->get_record('app_subscribe_plan', ['id' => $offer->planid, 'deleted' => 0], '*', $strictness);
-                $parentcontext = $DB->get_record('context', ['contextlevel' => CONTEXT_APP_SUBSCRIBE_PLAN, 'instanceid' => $plan->id]);
-                $record = context::insert_context_record($contextlevel->contextlevel, $offerid, $parentcontext->path);
-            }
-        }
-
-        if ($record) {
-            $context = new context_offer($record);
-            context::cache_add($context);
-            return $context;
-        }
-
-        return false;
-    }
-
-    /**
-     * Create missing context instances at user context level
-     * @static
-     */
-    protected static function create_level_instances() {
-        global $DB;
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'offer');
-
-        $sql = "
-            SELECT
-                ".$contextlevel->contextlevel.",
-                o.id,
-                o.planid as parentid
-            FROM
-                {app_subscribe_offer} o
-            WHERE
-                o.deleted = 0 AND
-                NOT EXISTS (
-                    SELECT
-                        'x'
-                    FROM
-                        {context} cx
-                    WHERE
-                        o.id = cx.instanceid AND
-                        cx.contextlevel = ".$contextlevel->contextlevel."
-                )
-        ";
-        $contextdata = $DB->get_recordset_sql($sql);
-        foreach ($contextdata as $context) {
-            $params = ['contextlevel' => CONTEXT_APP_SUBSCRIBE_PLAN, 'instanceid' => $context->parentid];
-            $parentcontext = $DB->get_record('context', $params);
-            context::insert_context_record($contextlevel->contextlevel, $context->id, $parentcontext->path);
-        }
-        $contextdata->close();
-    }
-
-    /**
-     * Returns sql necessary for purging of stale context instances.
-     *
-     * @static
-     * @return string cleanup SQL
-     */
-    public static function get_cleanup_sql() {
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'offer');
-
-        $sql = "
-            SELECT
-                c.*
-            FROM
-                {context} c
-            LEFT OUTER JOIN
-                {app_subscribe_offer} pc
-            ON
-                (c.instanceid = s.id AND
-                s.deleted = 0)
-            WHERE
-                s.id IS NULL AND
-                c.contextlevel = ".$contextlevel->contextlevel."
-               ";
-
-        return $sql;
-    }
-
-    /**
-     * Rebuild context paths and depths at user context level.
-     *
-     * @static
-     * @param bool $force
-     */
-    protected static function build_paths($force) {
-        global $DB;
-
-        $contextlevel = context_helper::get_context_level('app_subscribe', 'offer');
-
-        // First update normal users.
-        $path = $DB->sql_concat('?', 'id');
-        $pathstart = '/' . SYSCONTEXTID . '/';
-        $params = [$pathstart];
-
-        if ($force) {
-            $where = "depth <> 2 OR path IS NULL OR path <> ({$path})";
-            $params[] = $pathstart;
-        } else {
-            $where = "depth = 0 OR path IS NULL";
-        }
-
-        $sql = "
-            UPDATE
-                {context}
-            SET
-                depth = 3,
-                path = {$path}
-            WHERE
-                contextlevel = " . $contextlevel->contextlevel . " AND
-                ($where)";
-        $DB->execute($sql, $params);
-    }
 }

@@ -12,23 +12,24 @@ use app_subscribe\backoffice\offer_controller;
 use app_subscribe\form\offer_form;
 use app_subscribe\Offer;
 use app_subscribe\context\context_offer;
+use app_subscribe\context\context_plan;
 
 // Security.
 
-$id = optional_param('id', 1, PARAM_INT); // subscribe app instance.
-
-$appcontext = context_app::instance('subscribe');
-
-require_login();
-require_capability('app/subscribe:managesubscribe', $appcontext);
-
 $planid = required_param('planid', PARAM_INT); // Plan id.
 $offerid = optional_param('offerid', 0, PARAM_INT);
+
+$DB->get_record('app_subscribe_plan', ['id' => $planid, 'deleted' => 0], 'id', MUST_EXIST);
 if ($offerid) {
-    // Check user can edit this offer.
-    $offercontext = context_offer::instance($offerid);
-    require_capability('app/subscribe:manageoffer', $offercontext);
+    // The offer must belong to the plan.
+    $DB->get_record('app_subscribe_offer', ['id' => $offerid, 'planid' => $planid, 'deleted' => 0], 'id', MUST_EXIST);
 }
+
+require_login();
+
+// Offers are managed at plan level.
+$context = context_plan::instance($planid);
+require_capability('app/subscribe:manageplan', $context);
 
 // Make page header and navigation.
 
@@ -37,18 +38,19 @@ $PAGE->set_url($url);
 $PAGE->set_context($context);
 $PAGE->set_title(get_string('pluginname', 'app_subscribe'));
 $PAGE->set_heading(get_string('pluginname', 'app_subscribe'));
-$PAGE->navbar->add(get_string('offers', 'app_subscribe'));
+$returnurl = new moogwai_url('/app/subscribe/offers.php', ['planid' => $planid]);
+$PAGE->breadcrumb->add(get_string('offers', 'app_subscribe'), $returnurl);
 
 if ($offerid) {
-    $offer = new offer($offerid);
-    $formdata = new StdClass;
-    $formdata = $offer->record;
+    $offer = Offer::instance($offerid, true);
+    $formdata = clone($offer->record);
 
-    $mform = new offer_form($url, ['what' => 'edit']);
+    $mform = new offer_form($url, ['what' => 'edit', 'context' => context_offer::instance($offerid), 'planid' => $planid,
+        'rolename' => $offer->rolename]);
     $mform->set_data($formdata);
 } else {
-    $formdata = new StdClass;
-    $mform = new offer_form($url, ['what' => 'add']);
+    $formdata = new StdClass();
+    $mform = new offer_form($url, ['what' => 'add', 'context' => $context, 'planid' => $planid]);
 }
 
 if ($mform->is_cancelled()) {
@@ -57,7 +59,7 @@ if ($mform->is_cancelled()) {
 
 if ($data = $mform->get_data()) {
 
-    $cmd = ($data->id) ? 'edit': 'add';
+    $cmd = ($offerid) ? 'edit' : 'add';
     $controller = new offer_controller();
     $controller->receive($cmd, $data, $mform);
     $controller->process();

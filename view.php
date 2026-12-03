@@ -13,7 +13,7 @@ $context = context_app::instance('subscribe');
 $PAGE->set_context($context);
 $PAGE->set_pagelayout('standard');
 $PAGE->set_title(get_string('subscriptions', 'app_subscribe'));
-$url = new moogwai_url('/app/subscribe/view.php');
+$url = new moogwai_url('/app/subscribe/view.php', ['id' => optional_param('id', 0, PARAM_INT)]);
 $PAGE->set_url($url);
 
 echo $OUTPUT->header();

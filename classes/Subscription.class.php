@@ -16,6 +16,7 @@ use moogwai_filter\manager as filter_manager;
 use moogwai_backoffice\core\output\renderer_base;
 use app_subscribe\context\context_offer;
 use moogwai_backoffice\exceptions\MoogwaiException;
+use app_subscribe\event\subscription_deleted;
 
 /**
  * A subscription is a single option currently subscribed by a user.
@@ -56,11 +57,8 @@ class Subscription extends DBObject {
 
         if ($idorrecord) {
 
-            if (is_object($idorrecord)) {
-                $this->context = context_offer::instance($idorrecord->id);
-            } else {
-                $this->context = context_offer::instance($idorrecord);
-            }
+            // A subscription lives in the context of the offer subscribed to.
+            $this->context = context_offer::instance($this->record->offerid);
 
             if ($light) {
                 // This builds a lightweight proxy of the Store, without products nor facilities.
@@ -72,23 +70,31 @@ class Subscription extends DBObject {
         } else {
             // Initiate empty fields.
             $this->record->id = 0;
-            $this->record->userid = 0;
+            $this->record->userid = 0; // 0 : unassigned seat.
+            $this->record->ownerid = 0;
             $this->record->planid = 0;
             $this->record->offerid = 0;
             $this->record->durationtime = 0; // in months.
             $this->record->timecreated = 0;
             $this->record->timemodified = 0;
+            $this->record->timestart = 0;
+            $this->record->timeend = 0;
             $this->record->admin_suspended = 0;
             $this->record->shopbillitemid = 0;
             $this->record->deleted = 0;
         }
     }
 
-    public static function instance($idorrecord, $light, ?Plan $caller = null) {
+    public static function instance($idorrecord, $light = false, ?Plan $caller = null) {
         static $SUBSCRIPTIONS = [];
 
         if (is_object($idorrecord)) {
             $idorrecord = $idorrecord->id;
+        }
+
+        if (empty($idorrecord)) {
+            // New unsaved objects are never cached.
+            return new Subscription(0, $light, $caller);
         }
 
         if (array_key_exists($idorrecord, $SUBSCRIPTIONS)) {
@@ -112,8 +118,9 @@ class Subscription extends DBObject {
     public static function instance_by_plan($planid, $userid, $light = false) {
         global $DB;
 
-        if ($subscription = $DB->get_record(self::$table, ['planid' => $planid, 'userid'], 'id,planid,userid')) {
-            return self::instance($subscription->id);
+        $params = ['planid' => $planid, 'userid' => $userid, 'deleted' => 0];
+        if ($subscription = $DB->get_record(self::$table, $params, 'id,planid,userid')) {
+            return self::instance($subscription->id, $light);
         }
         return null;
     }
@@ -124,8 +131,9 @@ class Subscription extends DBObject {
      * @param int $limitfrom
      * @param int $limitnum
      */
-    public static function count_instances($filter, $limitfrom = 0, $limitnum = '') {
-        return parent::_count_instances(self::$table, $filter, $limitfrom, $limitnum);
+    public static function count_instances($filter) {
+        $filter['deleted'] = 0;
+        return parent::_count_instances(self::$table, $filter);
     }
 
     public function get_context() {
@@ -156,6 +164,7 @@ class Subscription extends DBObject {
      * @param bool $light get lightweight instances.
      */
     public static function get_instances($filter, $light = false, $order = '', $fields = '*', $limitfrom = 0, $limitnum = '', $caller = null) {
+        $filter['deleted'] = 0;
         return parent::_get_instances(self::$table, $filter, $light, $order, $fields, $limitfrom, $limitnum, $caller);
     }
 
@@ -165,22 +174,29 @@ class Subscription extends DBObject {
      */
     public function export_for_template(renderer_base $renderer) {
 
-        $template = $this->record;
+        // Work on a copy : never alter the DB record.
+        $template = clone($this->record);
         $filtermanager = filter_manager::instance();
 
-        $template->name = $filtermanager->filter_string($this->name, $this->context);
+        if ($this->islight) {
+            $this->load();
+        }
+        $template->offername = $filtermanager->filter_string($this->offer->name, $this->context);
+        $template->planname = $this->plan->get_name();
 
         return $template;
     }
 
     /**
-     * Delete this instance (and all related things).
+     * Delete this instance (soft delete, history is kept unless hard delete).
+     * @param bool $hard
      */
     public function delete($hard = false) {
         global $DB;
 
-        // Delete subscription history.
-        $DB->delete_records('app_subscribe_history', ['subscriptionid' => $this->id]);
+        if ($hard) {
+            $DB->delete_records('app_subscribe_history', ['subscriptionid' => $this->id]);
+        }
 
         $context = context_offer::instance($this->offerid);
         $params = [
@@ -188,7 +204,10 @@ class Subscription extends DBObject {
             'context' => $context
         ];
 
-        parent::_delete();
+        parent::_delete($hard);
+
+        // Offer role and caches of the seat.
+        seat_manager::on_seat_deleted($this->record);
 
         $event = subscription_deleted::create($params);
         $event->add_record_snapshot($this->record);
